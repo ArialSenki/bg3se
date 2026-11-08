@@ -1,4 +1,5 @@
 #include <stdafx.h>
+#include <Extender/Client/KeyboardMovement.h>
 #include <Extender/Client/ExtensionStateClient.h>
 #include <Extender/Client/ScriptExtenderClient.h>
 #include <GameDefinitions/Stats/Cache.h>
@@ -111,6 +112,9 @@ void ScriptExtender::PostStartup()
     OPTICK_EVENT();
     entityHelpers_.Setup();
     visualHelpers_.Setup();
+    InitializeKeyboardMovementOverride();
+    InitializeKeyboardMovementBindings();
+    sdl_.InitializeRotationCursor();
     gExtender->GetPropertyMapManager().RegisterComponents(entityHelpers_);
     postStartupDone_ = true;
 }
