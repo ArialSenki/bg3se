@@ -1,4 +1,6 @@
 #include <Config.h>
+#include <CoreLib/JsonLibs.h>
+#include <fstream>
 
 #include <CoreLib/ConfigUtils.inl>
 
@@ -17,38 +19,18 @@ std::wstring GetDefaultCachePath()
     return std::wstring(appDataPath) + L"\\BG3ScriptExtender";
 }
 
+// Options of the old online updater (ManifestURL, UpdateChannel, TargetVersion, DisableUpdates,
+// BackgroundUpdate, LoadLocalExtender, ...) are ignored: the local DLL is always loaded.
 void ApplyConfig(UpdaterConfig& config, Document& root)
 {
-    ConfigGet(root, "ManifestURL", config.ManifestURL);
-    ConfigGet(root, "ManifestName", config.ManifestName);
-    ConfigGet(root, "UpdateChannel", config.UpdateChannel);
-    std::string targetVersion;
-    ConfigGet(root, "TargetVersion", targetVersion);
-    if (!targetVersion.empty()) {
-        config.TargetVersion = VersionNumber::FromString(targetVersion);
-    }
-    ConfigGet(root, "TargetResourceDigest", config.TargetResourceDigest);
     ConfigGet(root, "CachePath", config.CachePath);
 #if defined(HAS_DEBUG_LOGGING)
     ConfigGet(root, "Debug", config.Debug);
 #endif
-    ConfigGet(root, "DebugLoadSE", config.DebugLoadSE);
-#if defined(_DEBUG)
-    ConfigGet(root, "ValidateSignature", config.ValidateSignature);
-#endif
-    ConfigGet(root, "IPv4Only", config.IPv4Only);
-    ConfigGet(root, "DisableUpdates", config.DisableUpdates);
-    ConfigGet(root, "BackgroundUpdate", config.BackgroundUpdate);
-    // Load BG3ScriptExtender.dll from the folder of DWrite.dll (e.g. a mod manager's mod folder)
-    // instead of the update cache. Same as DebugLoadSE, under a name meant for users.
-    ConfigGet(root, "LoadLocalExtender", config.DebugLoadSE);
 }
 
 void LoadConfigFile(std::wstring const& configPath, UpdaterConfig& config)
 {
-    config.ManifestURL = UPDATER_MANIFEST_URL;
-    config.ManifestName = UPDATER_MANIFEST_NAME;
-    config.UpdateChannel = UPDATER_CHANNEL;
     config.CachePath = GetDefaultCachePath();
 
     ApplyConfigFile(configPath, config, &ApplyConfig);

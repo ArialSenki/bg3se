@@ -1,22 +1,11 @@
 #include <stdafx.h>
 #include "GameHelpers.h"
-#include "resource.h"
-#include "Manifest.h"
 
-#include <Shlwapi.h>
+#include <CoreLib/Console.h>
 #include <Shlobj.h>
-#include <psapi.h>
 #include <corecrt_startup.h>
 
 #include <Config.inl>
-#include <ThreadInfo.inl>
-
-extern "C" {
-    int default_CSPRNG(uint8_t* dest, unsigned int size)
-    {
-        bg3se::Fail("Signature verifier should not call CSPRNG");
-    }
-}
 
 BEGIN_SE()
 
@@ -45,14 +34,12 @@ GameHelpers::~GameHelpers()
     gCoreLibPlatformInterface.GlobalConsole = nullptr;
 }
 
-#define SYM_OFF(name) mappings_.StaticSymbols.insert(std::make_pair(#name, SymbolMappings::StaticSymbol{ (int)offsetof(UpdaterSymbols, name) }))
-
 DWORD WINAPI GameHelpers::ShowErrorThreadMain(LPVOID param)
 {
     auto self = reinterpret_cast<GameHelpers*>(param);
     DWORD flags = MB_OK | (self->isWarning_ ? MB_ICONWARNING : MB_ICONERROR);
     auto message = FromStdUTF8(self->errorMsg_);
-    MessageBoxW(NULL, message.c_str(), L"Script Extender Updater Error", flags);
+    MessageBoxW(NULL, message.c_str(), L"Script Extender Error", flags);
 
     return 0;
 }
@@ -146,13 +133,6 @@ HMODULE GetExeHandle()
     return hGameModule;
 }
 
-bool IsInEditor()
-{
-    // FIXME - editor not released yet!
-    return false;
-    // return GetModuleHandleW(L"DivinityEngine2.exe") != NULL;
-}
-
 std::optional<VersionNumber> GetModuleVersion(HMODULE hModule)
 {
     if (hModule == NULL) {
@@ -205,17 +185,6 @@ std::optional<VersionNumber> GetModuleVersion(std::wstring_view path)
     auto version = GetModuleVersion(hModule);
     FreeLibrary(hModule);
     return version;
-}
-
-std::string trim(std::string const & s)
-{
-    size_t first = s.find_first_not_of(" \t\r\n");
-    if (first == std::string::npos) {
-        first = 0;
-    }
-
-    size_t last = s.find_last_not_of(" \t\r\n");
-    return s.substr(first, (last - first + 1));
 }
 
 HANDLE UpdaterMutex{ NULL };
