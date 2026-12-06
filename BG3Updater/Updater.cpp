@@ -487,6 +487,12 @@ void ScriptExtenderUpdater::InitLogFile()
         now.wYear, now.wMonth, now.wDay, now.wHour, now.wMinute, now.wSecond,
         gameVersion_.Major, gameVersion_.Minor, gameVersion_.Revision, gameVersion_.Build,
         config_.UpdateChannel.c_str());
+
+    auto configPath = exeDir_ + L"\\" UPDATER_CONFIG_FILE;
+    INFO("Config file %s: %s; BackgroundUpdate=%d, LoadLocalExtender=%d, DisableUpdates=%d",
+        ToStdUTF8(configPath).c_str(),
+        PathFileExistsW(configPath.c_str()) ? "found" : "not found",
+        config_.BackgroundUpdate ? 1 : 0, config_.DebugLoadSE ? 1 : 0, config_.DisableUpdates ? 1 : 0);
 }
 
 void ScriptExtenderUpdater::InitConsole()
@@ -543,6 +549,14 @@ void ScriptExtenderUpdater::UpdateExeDir(std::string_view exeDirOverride)
             }
         }
     }
+}
+
+// Read the config file again once the game has started. During process initialization a mod
+// manager's virtual file system may not be active yet, so a ScriptExtenderUpdaterConfig.json
+// shipped in a mod's bin folder isn't visible when DllMain runs.
+void ScriptExtenderUpdater::ReloadConfig()
+{
+    LoadConfig();
 }
 
 void ScriptExtenderUpdater::LoadConfig()
@@ -631,6 +645,7 @@ std::unique_ptr<ScriptExtenderUpdater> gUpdater;
 DWORD WINAPI UpdaterThread(LPVOID param)
 {
     WaitForGameStarted();
+    gUpdater->ReloadConfig();
     gUpdater->InitConsole();
     gUpdater->InitUI();
     DEBUG("Launch loader");
