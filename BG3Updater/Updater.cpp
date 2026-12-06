@@ -155,7 +155,8 @@ void ScriptExtenderUpdater::FetchUpdates()
 {
     LoadCaches();
 
-    if (!config_.DisableUpdates) {
+    // With a local extender DLL there's nothing to update, so don't hold the game for it.
+    if (!config_.DisableUpdates && !config_.DebugLoadSE) {
         updateResult_ = TryToUpdate();
         // Ensure that we don't keep dangling HTTP connections open to the update server forever
         fetcher_.Cleanup();
