@@ -2,9 +2,6 @@ HOOK_DEFN(RPGStats__Load, RPGStats__Load, stats::RPGStats__LoadProc)
 HOOK_DEFN(RPGStats__ParseDataBuffers, RPGStats__ParseDataBuffers, stats::RPGStats__ParseDataBuffersProc)
 
 HOOK_DEFN(FileReader__ctor, ls__FileReader__ctor, FileReader__CtorProc)
-HOOK_DEFN(Kernel_FindFirstFileW, Kernel_FindFirstFileW, FindFirstFileWProc)
-HOOK_DEFN(Kernel_FindNextFileW, Kernel_FindNextFileW, FindNextFileWProc)
-HOOK_DEFN(Kernel_FindClose, Kernel_FindClose, FindCloseProc)
 
 HOOK_DEFN(ecs__EntityWorld__Update, ecs__EntityWorld__Update, ecs::EntityWorld__UpdateProc)
 HOOK_DEFN(ecs__EntityWorld__FlushECBs, ecs__EntityWorld__FlushECBs, ecs::EntityWorld__FlushECBsProc)
@@ -13,7 +10,6 @@ HOOK_DEFN(stats__DealDamageFunctor__ApplyDamage, stats__DealDamageFunctor__Apply
 HOOK_DEFN(esv__StatsSystem__ThrowDamageEvent, esv__StatsSystem__ThrowDamageEvent, esv::StatsSystem__ThrowDamageEventProc)
 HOOK_DEFN(eoc__AiGrid__FindPath, eoc__AiGrid__FindPath, AiGrid__FindPathProc)
 HOOK_DEFN(ls__Visual__UpdateBlendshapeWeightsFromSkeleton, ls__Visual__UpdateBlendshapeWeightsFromSkeleton, Visual__UpdateBlendshapeWeightsFromSkeletonProc)
-HOOK_DEFN(ui__DataContextProvider__ExecuteCommandQueues, ui__DataContextProvider__ExecuteCommandQueues, ui::DataContextProvider__ExecuteCommandQueuesProc)
 HOOK_DEFN(ui__deferred__PredicatesManager__UpdateFromUI, ui__deferred__PredicatesManager__UpdateFromUI, ui::DeferredPredicatesManager__UpdateFromUIProc)
 
 HOOK_DEFN(esv__ExecuteStatsFunctor_AttackTargetContext, esv__ExecuteStatsFunctor_AttackTargetContext, stats::ExecuteFunctorProc<stats::AttackTargetContextData>)

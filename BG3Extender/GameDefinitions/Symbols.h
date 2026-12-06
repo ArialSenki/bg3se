@@ -149,14 +149,10 @@ struct StaticSymbols : Noncopyable<StaticSymbols>
     void* Noesis__Visual__PointToScreen{ nullptr };
     void* Noesis__VisualTreeHelper__HitTest{ nullptr };
 
-    void* ui__DataContextProvider__ExecuteCommandQueues{ nullptr };
     void* ui__deferred__PredicatesManager__UpdateFromUI{ nullptr };
 
     GlobalSwitches** ls__GlobalSwitches{ nullptr };
 
-    FindFirstFileWProc* Kernel_FindFirstFileW{ nullptr };
-    FindNextFileWProc* Kernel_FindNextFileW{ nullptr };
-    FindCloseProc* Kernel_FindClose{ nullptr };
 
     inline StaticSymbols() {}
     StaticSymbols(StaticSymbols const &) = delete;

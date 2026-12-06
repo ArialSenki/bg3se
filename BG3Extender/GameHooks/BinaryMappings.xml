@@ -1,9 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <BinaryMappings>
   <Mappings Version="4.47.63.76" Default="true">
-    <DllImport Module="Kernel32" Proc="FindFirstFileW" Symbol="Kernel_FindFirstFileW" />
-    <DllImport Module="Kernel32" Proc="FindNextFileW" Symbol="Kernel_FindNextFileW" />
-    <DllImport Module="Kernel32" Proc="FindClose" Symbol="Kernel_FindClose" />
 
     <Mapping Name="ls__GlobalAllocator" Critical="true">
       4c 8b 74 24 68 // mov     r14, [rsp+48h+arg_18]
@@ -1155,19 +1152,6 @@
 		<Target Type="Indirect" Offset="@ref1" Symbol="esv__TransformSurfaceAction__Init" />
     </Mapping>
 
-    <Mapping Name="ui::DataContextProvider::ExecuteCommandQueues">
-		49 8d 8f c0 1c 00 00 // lea     rcx, [r15+1CC0h]
-		e8 ?? ?? ?? ?? // call    ui__DataContextProvider__PreCommandExecution
-		49 8d 8f 80 03 00 00 // lea     rcx, [r15+380h]
-		49 8b d4 // mov     rdx, r12
-		e8 ?? ?? ?? ?? // call    ui__CommandProcessor__ExecuteCommandQueue
-		49 8b d4 // mov     rdx, r12
-		49 8d 8f c0 1c 00 00 // lea     rcx, [r15+1CC0h]
-		@ref3 e8 ?? ?? ?? ?? // call    ui__DataContextProvider__ExecuteCommandQueues
-		49 8d 8f 78 08 00 00 // lea     rcx, [r15+878h]; struct __crt_stdio_stream *
-		0f 28 d6 // movaps  xmm2, xmm6
-		<Target Type="Indirect" Offset="@ref3" Symbol="ui__DataContextProvider__ExecuteCommandQueues" />
-    </Mapping>
 
     <Mapping Name="ui::deferred::PredicatesManager::UpdateFromUI">
 		49 8b 8e a0 00 00 00 // mov     rcx, [r14+0A0h]

@@ -2,9 +2,6 @@
 
 // Forward declarations to ensure we don't need to pull full headers for hook definitions
 
-using FindFirstFileWProc = WINBASEAPI HANDLE WINAPI(_In_ LPCWSTR lpFileName, _Out_ LPWIN32_FIND_DATAW lpFindFileData);
-using FindNextFileWProc = WINBASEAPI BOOL WINAPI(_In_ HANDLE hFindFile, _Out_ LPWIN32_FIND_DATAW lpFindFileData);
-using FindCloseProc = WINBASEAPI BOOL WINAPI(_Inout_ HANDLE hFindFile);
 
 
 BEGIN_SE()
@@ -127,7 +124,6 @@ BEGIN_NS(ui)
 struct DataContextProvider;
 struct DeferredPredicatesManager;
 
-using DataContextProvider__ExecuteCommandQueuesProc = void(DataContextProvider*, void* /* ls::AnyView* */);
 using DeferredPredicatesManager__UpdateFromUIProc = void(DeferredPredicatesManager*);
 
 END_NS()

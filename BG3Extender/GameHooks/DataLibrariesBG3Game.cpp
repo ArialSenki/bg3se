@@ -224,7 +224,6 @@ namespace bg3se
         SYM_OFF(Noesis__Visual__PointToScreen);
         SYM_OFF(Noesis__VisualTreeHelper__HitTest);
 
-        SYM_OFF(ui__DataContextProvider__ExecuteCommandQueues);
         SYM_OFF(ui__deferred__PredicatesManager__UpdateFromUI);
 
         SYM_OFF(AppInstance);
@@ -246,8 +245,5 @@ namespace bg3se
 
         SYM_OFF(ls__GlobalSwitches);
 
-        SYM_OFF(Kernel_FindFirstFileW);
-        SYM_OFF(Kernel_FindNextFileW);
-        SYM_OFF(Kernel_FindClose);
     }
 }
