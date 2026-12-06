@@ -105,6 +105,8 @@ namespace bg3se
         }
 
         // The list is the same in every load context; print it only when it changes
+        // (client and server load on their own threads)
+        static std::mutex lastModListLock;
         static std::string lastModListKey;
         std::string modListKey;
         for (auto const& row : modRows) {
@@ -112,8 +114,16 @@ namespace bg3se
             modListKey += '|';
         }
 
-        if (modListKey != lastModListKey) {
-            lastModListKey = modListKey;
+        bool listChanged;
+        {
+            std::lock_guard<std::mutex> lock(lastModListLock);
+            listChanged = (modListKey != lastModListKey);
+            if (listChanged) {
+                lastModListKey = modListKey;
+            }
+        }
+
+        if (listChanged) {
             auto console = gCoreLibPlatformInterface.GlobalConsole;
             char title[64];
             sprintf_s(title, "Script Extender mods (%d)", (int)modRows.size());
@@ -603,20 +613,24 @@ namespace bg3se
             INFO("  Scripts loaded: %d mods in %.2f s", (int)scriptTimes.size(), totalTimer.time() / 1000000.0);
             std::string slowest;
             for (size_t i = 0; i < scriptTimes.size() && i < 3; i++) {
-                char item[160];
-                sprintf_s(item, "%s%s (%.2f s)", i > 0 ? ", " : "", scriptTimes[i].first.c_str(), scriptTimes[i].second / 1000000.0);
-                slowest += item;
+                char seconds[32];
+                sprintf_s(seconds, " (%.2f s)", scriptTimes[i].second / 1000000.0);
+                if (i > 0) slowest += ", ";
+                slowest += scriptTimes[i].first.c_str();
+                slowest += seconds;
             }
             INFO("  Slowest: %s", slowest.c_str());
             auto errors = console->ErrorCount() - errorsBefore;
             auto warnings = console->WarningCount() - warningsBefore;
+            auto totalErrors = console->ErrorCount();
+            auto totalWarnings = console->WarningCount();
             if (errors > 0) {
                 ERR("  Errors while loading scripts: %d (see above)", (int)errors);
             } else {
                 INFO("  Errors while loading scripts: 0");
             }
             INFO("  Warnings while loading scripts: %d; since game start: %d errors, %d warnings, %.1f s",
-                (int)warnings, (int)console->ErrorCount(), (int)console->WarningCount(), console->SecondsSinceStart());
+                (int)warnings, (int)totalErrors, (int)totalWarnings, console->SecondsSinceStart());
         }
     }
 

@@ -330,6 +330,13 @@ bool ScriptExtenderUpdater::TryRunWithBackgroundUpdate()
 
     // Load the version we already have (cache or embedded package) right away and let the
     // game continue; a newer version found online is downloaded to the cache for the next start.
+    // After a game patch the online manifest may correct which cached version supports the
+    // new game build, so the first start on a new game version checks before loading.
+    if (GameVersionChanged()) {
+        INFO("Game version changed since the last start; checking for updates before loading");
+        return false;
+    }
+
     LoadCaches();
     UpdateFromEmbeddedCache();
     auto resource = cache_->FindLoadableResource(UPDATER_RESOURCE_NAME, gameVersion_);
@@ -341,6 +348,7 @@ bool ScriptExtenderUpdater::TryRunWithBackgroundUpdate()
     launchDllPath_ = resource->GetAppDllPath();
     launchVersion_ = resource->GetVersion();
     launchNotice_ = resource->GetVersion().Notice;
+    cache_->SetInUseDigest(launchVersion_->Digest);
     updateResult_ = OperationSuccessful{};
     UpdateErrorText();
 
@@ -467,6 +475,28 @@ bool ScriptExtenderUpdater::IsCompleted() const
     return completed_;
 }
 
+bool ScriptExtenderUpdater::GameVersionChanged()
+{
+    // Remembers the game version of the last start in the cache folder
+    if (config_.CachePath.empty()) return false;
+    auto path = config_.CachePath + L"\\LastGameVersion.txt";
+    auto current = gameVersion_.ToString();
+
+    std::string last;
+    {
+        std::ifstream in(path.c_str(), std::ios::binary);
+        if (in.good()) {
+            std::getline(in, last);
+        }
+    }
+
+    if (last == current) return false;
+
+    std::ofstream out(path.c_str(), std::ios::binary | std::ios::trunc);
+    out << current;
+    return !last.empty();
+}
+
 void ScriptExtenderUpdater::InitLogFile()
 {
     // Keep a log of every start next to the cache (and the previous one), so failed
@@ -477,10 +507,7 @@ void ScriptExtenderUpdater::InitLogFile()
         CreateDirectoryW(cacheDir.c_str(), NULL);
     }
 
-    auto logPath = cacheDir + L"\\Updater.log";
-    auto prevPath = cacheDir + L"\\Updater.prev.log";
-    MoveFileExW(logPath.c_str(), prevPath.c_str(), MOVEFILE_REPLACE_EXISTING);
-    gCoreLibPlatformInterface.GlobalConsole->OpenLogFile(logPath);
+    gCoreLibPlatformInterface.GlobalConsole->OpenRotatedLogFile(cacheDir, L"Updater");
 
     SYSTEMTIME now;
     GetLocalTime(&now);

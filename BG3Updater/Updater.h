@@ -109,6 +109,7 @@ public:
     void ReloadConfig();
     void Run();
     bool TryRunWithBackgroundUpdate();
+    bool GameVersionChanged();
     void LoadCaches();
     void FetchUpdates();
     bool LoadExtender();

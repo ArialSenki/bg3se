@@ -617,6 +617,7 @@ void ScriptExtender::InitRuntimeLogging()
     if (!config_.LogRuntime) return;
 
     auto path = MakeLogFilePath(L"Extender Runtime", L"log");
+    INFO("LogRuntime is on: the console log continues in '%s'", ToStdUTF8(path).c_str());
     gCoreLibPlatformInterface.GlobalConsole->OpenLogFile(path);
     DEBUG("Extender runtime log written to '%s'", ToStdUTF8(path).c_str());
 }

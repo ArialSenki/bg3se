@@ -406,8 +406,14 @@ bool ResourceCacheRepository::RemoveLocalResource(Manifest::Resource const& reso
 
     DEBUG("Removing local copy of resource %s, digest %s", resource.Name.c_str(), version.Digest.c_str());
 
-    CachedResource res(path_, resource.Name, version);
-    res.RemoveLocalPackage();
+    if (!inUseDigest_.empty() && version.Digest == inUseDigest_) {
+        // Loaded by this process (background update): drop it from the manifest so it is not
+        // used again, but leave its files alone while the game uses them.
+        DEBUG("Version %s is in use; its files are kept until the next start", version.Digest.c_str());
+    } else {
+        CachedResource res(path_, resource.Name, version);
+        res.RemoveLocalPackage();
+    }
     resIt->second.ResourceVersions.erase(verIt);
     manifestDirty_ = true;
     return true;

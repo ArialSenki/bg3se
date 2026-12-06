@@ -4,6 +4,8 @@
 #include <functional>
 #include <fstream>
 #include <chrono>
+#include <atomic>
+#include <mutex>
 
 BEGIN_SE()
 
@@ -16,6 +18,8 @@ public:
     virtual void Create();
     void Destroy();
     void OpenLogFile(std::wstring const& path);
+    // Opens <dir>/<name>.log and keeps the previous one as <name>.prev.log
+    void OpenRotatedLogFile(std::wstring const& dir, wchar_t const* name);
     void CloseLogFile();
 
     virtual void LocalPrint(DebugMessageType type, char const* msg);
@@ -36,14 +40,18 @@ public:
     void SetPrettyOutput(bool enabled);
     // Prints a "==== Title ====" separator line (console and log file only).
     void Section(char const* title);
-    inline uint32_t ErrorCount() const { return errors_; }
-    inline uint32_t WarningCount() const { return warnings_; }
+    inline uint32_t ErrorCount() const { return errors_.load(std::memory_order_relaxed); }
+    inline uint32_t WarningCount() const { return warnings_.load(std::memory_order_relaxed); }
     double SecondsSinceStart() const;
 
 protected:
     bool prettyOutput_{ false };
-    uint32_t errors_{ 0 };
-    uint32_t warnings_{ 0 };
+    std::atomic<uint32_t> errors_{ 0 };
+    std::atomic<uint32_t> warnings_{ 0 };
+    std::mutex printMutex_;
+    uint64_t logSize_{ 0 };
+
+    void WriteLogLine(char const* stamp, char const* msg);
     std::chrono::steady_clock::time_point startTime_{ std::chrono::steady_clock::now() };
 
     bool created_{ false };

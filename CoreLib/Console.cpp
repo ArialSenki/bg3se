@@ -60,11 +60,14 @@ void Console::LocalPrint(DebugMessageType type, char const* msg)
     // Length of a leading "[Mod Name]" tag, if any
     size_t tagLen = 0;
     if (prettyOutput_ && msg[0] == '[') {
-        auto end = strchr(msg, ']');
-        if (end != nullptr && end - msg < 80) {
+        auto end = static_cast<char const*>(memchr(msg, ']', strnlen(msg, 80)));
+        if (end != nullptr) {
             tagLen = end - msg + 1;
         }
     }
+
+    // Client, server and game threads print at the same time
+    std::lock_guard<std::mutex> lock(printMutex_);
 
     if (enabled_ && (!inputEnabled_ || !silence_)) {
         OutputDebugStringA(msg);
@@ -84,31 +87,51 @@ void Console::LocalPrint(DebugMessageType type, char const* msg)
         }
 
         SetColor(type);
-        std::cout << (msg + tagLen) << std::endl;
+        std::cout << (msg + tagLen) << '\n';
         std::cout.flush();
         SetColor(DebugMessageType::Debug);
     }
 
     if (logToFile_) {
-        if (prettyOutput_) {
-            logFile_.write(stamp, strlen(stamp));
-        }
-        // Mods color their own lines with VT sequences ("\x1b[...m"); they are noise in a file.
-        std::string plain;
-        plain.reserve(strlen(msg));
+        WriteLogLine(stamp, msg);
+    }
+}
+
+void Console::WriteLogLine(char const* stamp, char const* msg)
+{
+    static constexpr uint64_t MaxLogSize = 64 * 1024 * 1024;
+    if (logSize_ >= MaxLogSize) return;
+
+    std::string line;
+    auto msgLen = strlen(msg);
+    line.reserve(msgLen + 24);
+    if (prettyOutput_) {
+        line += stamp;
+    }
+
+    // Mods color their own lines with VT sequences ("\x1b[...m"); they are noise in a file.
+    if (memchr(msg, '\x1b', msgLen) == nullptr) {
+        line.append(msg, msgLen);
+    } else {
         for (char const* p = msg; *p; ) {
             if (p[0] == '\x1b' && p[1] == '[') {
                 p += 2;
                 while (*p && !(*p >= 0x40 && *p <= 0x7e)) p++;
                 if (*p) p++;
             } else {
-                plain += *p++;
+                line += *p++;
             }
         }
-        logFile_.write(plain.data(), plain.size());
-        logFile_.write("\r\n", 2);
-        logFile_.flush();
     }
+
+    line += "\r\n";
+    logSize_ += line.size();
+    if (logSize_ >= MaxLogSize) {
+        line += "(log file reached 64 MB; further lines are only shown in the console)\r\n";
+    }
+
+    logFile_.write(line.data(), line.size());
+    logFile_.flush();
 }
 
 void Console::Section(char const* title)
@@ -127,9 +150,9 @@ void Console::Section(char const* title)
 void Console::Print(DebugMessageType type, char const* msg)
 {
     if (type == DebugMessageType::Error) {
-        errors_++;
+        errors_.fetch_add(1, std::memory_order_relaxed);
     } else if (type == DebugMessageType::Warning) {
-        warnings_++;
+        warnings_.fetch_add(1, std::memory_order_relaxed);
     }
 
     LocalPrint(type, msg);
@@ -204,21 +227,37 @@ void Console::Destroy()
 
 void Console::OpenLogFile(std::wstring const& path)
 {
+    std::lock_guard<std::mutex> lock(printMutex_);
     if (logToFile_) {
-        CloseLogFile();
+        logFile_.close();
+        logToFile_ = false;
     }
 
     logFile_.rdbuf()->pubsetbuf(0, 0);
     logFile_.open(path.c_str(), std::ios::binary | std::ios::out | std::ios::app);
-    if (!logFile_.good()) {
-        ERR("Failed to open log file '%s'", ToStdUTF8(path).c_str());
-    } else {
+    if (logFile_.good()) {
         logToFile_ = true;
+        logSize_ = 0;
     }
+}
+
+void Console::OpenRotatedLogFile(std::wstring const& dir, wchar_t const* name)
+{
+    // name.log for this start, name.prev.log for the previous one. If the old file can't be
+    // moved (another game instance has it open), this start writes to name.<pid>.log.
+    auto logPath = dir + L"\\" + name + L".log";
+    auto prevPath = dir + L"\\" + name + L".prev.log";
+    if (!MoveFileExW(logPath.c_str(), prevPath.c_str(), MOVEFILE_REPLACE_EXISTING)
+        && GetLastError() != ERROR_FILE_NOT_FOUND) {
+        logPath = dir + L"\\" + name + L"." + std::to_wstring(GetCurrentProcessId()) + L".log";
+    }
+
+    OpenLogFile(logPath);
 }
 
 void Console::CloseLogFile()
 {
+    std::lock_guard<std::mutex> lock(printMutex_);
     if (!logToFile_) return;
 
     logFile_.close();

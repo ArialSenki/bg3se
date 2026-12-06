@@ -50,12 +50,15 @@ public:
     bool RemoveLocalResource(Manifest::Resource const& resource, Manifest::ResourceVersion const& version);
     std::optional<Manifest::ResourceVersion> FindResourceVersion(std::string const& name, VersionNumber const& gameVersion);
     std::optional<CachedResource> FindLoadableResource(std::string const& name, VersionNumber const& gameVersion);
+    // The version loaded in this process: its files are never deleted while the game runs
+    inline void SetInUseDigest(std::string const& digest) { inUseDigest_ = digest; }
 
 private:
     UpdaterConfig const& config_;
     std::wstring path_;
     Manifest manifest_;
     bool manifestDirty_{ false };
+    std::string inUseDigest_;
 
     bool HasLocalCopy(Manifest::Resource const& resource, Manifest::ResourceVersion const& version) const;
     void AddResourceToManifest(Manifest::Resource const& resource, Manifest::ResourceVersion const& version);

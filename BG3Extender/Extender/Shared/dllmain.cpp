@@ -57,10 +57,7 @@ void SetupScriptExtender(HMODULE hModule)
     if (config.ConsoleLogFile && GetEnvironmentVariableW(L"LOCALAPPDATA", localAppData, MAX_PATH) > 0) {
         std::wstring logDir = std::wstring(localAppData) + L"\\BG3ScriptExtender";
         CreateDirectoryW(logDir.c_str(), NULL);
-        auto logPath = logDir + L"\\Extender.log";
-        auto prevPath = logDir + L"\\Extender.prev.log";
-        MoveFileExW(logPath.c_str(), prevPath.c_str(), MOVEFILE_REPLACE_EXISTING);
-        gCoreLibPlatformInterface.GlobalConsole->OpenLogFile(logPath);
+        gCoreLibPlatformInterface.GlobalConsole->OpenRotatedLogFile(logDir, L"Extender");
     }
 
     gCoreLibPlatformInterface.GlobalConsole->Section("Startup");
