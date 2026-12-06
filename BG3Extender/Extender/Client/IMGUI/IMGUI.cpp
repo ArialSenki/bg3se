@@ -1935,9 +1935,13 @@ bool IMGUIManager::LoadFont(FontData& request)
         if (language == "Korean") {
             path = "Public/Game/GUI/Assets/Fonts/NotoSerifKR-Regular.otf";
             glyphRanges = ImGui::GetIO().Fonts->GetGlyphRangesKorean();
+            // Same atlas height limit as Chinese below: at 4K the Korean atlas came out 32768
+            // pixels high and DX11 refused it (upstream issue 628).
+            ImGui::GetIO().Fonts->TexDesiredWidth = 16384;
         } else if (language == "Japanese") {
             path = "Public/Game/GUI/Assets/Fonts/NotoSerifSC-Regular.otf";
             glyphRanges = ImGui::GetIO().Fonts->GetGlyphRangesJapanese();
+            ImGui::GetIO().Fonts->TexDesiredWidth = 16384;
         } else if (language == "Chinese" || language == "ChineseTraditional") {
             path = "Public/Game/GUI/Assets/Fonts/NotoSerifSC-Regular.otf";
             glyphRanges = ImGui::GetIO().Fonts->GetGlyphRangesChineseFull();
@@ -2145,6 +2149,17 @@ void IMGUIManager::Update()
 
         IMGUI_FRAME_DEBUG("Skip drawing - enableUI %d, initialized %d, objects %d, rendererInitialized %d",
             enableUI_ ? 1 : 0, initialized_ ? 1 : 0, objects_ ? 1 : 0, renderer_->IsInitialized() ? 1 : 0);
+
+        // The capture flags are only recomputed by NewFrame(). If no frame is drawn (Lua state
+        // reset, loading, joining a multiplayer game) stale flags from the last frame would keep
+        // swallowing the game's mouse and keyboard input (upstream issue 522).
+        if (initialized_) {
+            auto& io = ImGui::GetIO();
+            io.WantCaptureMouse = false;
+            io.WantCaptureKeyboard = false;
+            io.WantTextInput = false;
+        }
+
         frameNo_++;
         return;
     }
@@ -2230,6 +2245,16 @@ std::optional<TextureLoadResult> IMGUITextureLoader::IncTextureRef(FixedString c
         return refs->LoadResult;
     }
 
+    // Released in the last few frames but not unloaded yet: take it back instead of loading and
+    // registering it a second time (which leaked the first registration and the game's texture ref).
+    auto pending = pendingUnloads_.try_get(textureGuid);
+    if (pending) {
+        auto loadResult = pending->LoadResult;
+        refCounts_.set(textureGuid, TextureRefCount{ pending->Descriptor, loadResult, 1 });
+        pendingUnloads_.remove(textureGuid);
+        return loadResult;
+    }
+
     auto tex = (resource::TextureResource*)GetStaticSymbols().GetCurrentResourceBank()->GetResource(ResourceBankType::Texture, textureGuid);
     if (!tex) {
         return {};
@@ -2273,8 +2298,9 @@ bool IMGUITextureLoader::DecTextureRef(TextureOpaqueHandle id, FixedString const
     }
     
     if (--refs->RefCount == 0) {
+        TextureUnloadRequest request{ id, DeleteAfterFrames, refs->Descriptor, refs->LoadResult };
         refCounts_.remove(textureGuid);
-        pendingUnloads_.set(textureGuid, TextureUnloadRequest{ id, DeleteAfterFrames });
+        pendingUnloads_.set(textureGuid, request);
     }
 
     return true;

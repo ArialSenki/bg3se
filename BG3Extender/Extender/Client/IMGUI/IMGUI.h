@@ -48,6 +48,9 @@ private:
     {
         TextureOpaqueHandle Id{ 0 };
         uint32_t WaitForFrames{ 0 };
+        // Kept so a texture acquired again before it is unloaded can be revived as is
+        TextureDescriptor* Descriptor{ nullptr };
+        TextureLoadResult LoadResult;
     };
 
     RenderingBackend* renderer_{ nullptr };
