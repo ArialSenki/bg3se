@@ -220,12 +220,10 @@ bool IsDeveloperMode()
     return gExtender->GetConfig().DeveloperMode;
 }
 
+// Ext.Debug.DebugBreak() stopped in the external Lua debugger, which this build doesn't have.
+// Kept as a no-op so mods calling it keep working.
 void LuaDebugBreak(lua_State* L)
 {
-    auto debugger = gExtender->GetLuaDebugger();
-    if (debugger) {
-        debugger->DebugBreak(L);
-    }
 }
 
 // Development-only function for testing crash reporting

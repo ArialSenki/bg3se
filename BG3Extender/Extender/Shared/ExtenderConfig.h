@@ -19,13 +19,9 @@ struct ExtenderConfig
 #if defined(OSI_EXTENSION_BUILD)
     bool CreateConsole{ false };
     bool DefaultToClientConsole{ false };
-    bool EnableDebugger{ false };
-    bool EnableLuaDebugger{ false };
 #else
     bool CreateConsole{ true };
     bool DefaultToClientConsole{ false };
-    bool EnableDebugger{ true };
-    bool EnableLuaDebugger{ true };
 #endif
 
     bool ExtendStory{ false };
@@ -35,6 +31,7 @@ struct ExtenderConfig
     bool LogRuntime{ false };
     // Keep a copy of the console output in %LOCALAPPDATA%\BG3ScriptExtender\Extender.log
     bool ConsoleLogFile{ true };
+    // Crash in the extender: write LastCrash.dmp/.txt next to Extender.log and show where (nothing is uploaded)
     bool SendCrashReports{ true };
     bool ForceCrashReporting{ false };
     bool EnableAchievements{ true };
@@ -57,8 +54,6 @@ struct ExtenderConfig
 #endif // defined(OSI_EXTENSION_BUILD)
 
     bool ClearOnReset{ true };
-    uint32_t DebuggerPort{ 9999 };
-    uint32_t LuaDebuggerPort{ 9998 };
     uint32_t DebugFlags{ 0 };
     std::wstring LogDirectory;
     std::wstring LuaBuiltinResourceDirectory;

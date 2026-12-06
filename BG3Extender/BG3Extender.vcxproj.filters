@@ -1,9 +1,6 @@
 ﻿<?xml version="1.0" encoding="utf-8"?>
 <Project ToolsVersion="Current" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup>
-    <ClCompile Include="Lua\Shared\LuaStats.cpp">
-      <Filter>Lua\Shared</Filter>
-    </ClCompile>
     <ClCompile Include="Lua\Server\LuaServer.cpp">
       <Filter>Lua\Server</Filter>
     </ClCompile>
@@ -30,18 +27,6 @@
     </ClCompile>
     <ClCompile Include="Osiris\OsirisExtender.cpp">
       <Filter>Osiris</Filter>
-    </ClCompile>
-    <ClCompile Include="Osiris\Debugger\Debugger.cpp">
-      <Filter>Osiris\Debugger</Filter>
-    </ClCompile>
-    <ClCompile Include="Osiris\Debugger\DebugInterface.cpp">
-      <Filter>Osiris\Debugger</Filter>
-    </ClCompile>
-    <ClCompile Include="Osiris\Debugger\DebugMessages.cpp">
-      <Filter>Osiris\Debugger</Filter>
-    </ClCompile>
-    <ClCompile Include="Osiris\Debugger\osidebug.pb.cc">
-      <Filter>Osiris\Debugger</Filter>
     </ClCompile>
     <ClCompile Include="Osiris\Shared\CustomFunctions.cpp">
       <Filter>Osiris\Shared</Filter>
@@ -82,9 +67,6 @@
     <ClCompile Include="Extender\Shared\ScriptHelpers.cpp">
       <Filter>Extender\Shared</Filter>
     </ClCompile>
-    <ClCompile Include="Extender\Shared\tinyxml2.cpp">
-      <Filter>Extender\Shared</Filter>
-    </ClCompile>
     <ClCompile Include="Extender\Shared\Utils.cpp">
       <Filter>Extender\Shared</Filter>
     </ClCompile>
@@ -109,15 +91,6 @@
     </ClCompile>
     <ClCompile Include="Lua\Shared\Proxies\LuaObjectProxies.cpp">
       <Filter>Lua\Shared\Proxies</Filter>
-    </ClCompile>
-    <ClCompile Include="Lua\Debugger\LuaDebug.pb.cc">
-      <Filter>Lua\Debugger</Filter>
-    </ClCompile>
-    <ClCompile Include="Lua\Debugger\LuaDebugger.cpp">
-      <Filter>Lua\Debugger</Filter>
-    </ClCompile>
-    <ClCompile Include="Lua\Debugger\LuaDebugMessages.cpp">
-      <Filter>Lua\Debugger</Filter>
     </ClCompile>
     <ClCompile Include="GameDefinitions\Base\Base.cpp">
       <Filter>GameDefinitions\Base</Filter>
@@ -197,9 +170,6 @@
     <ClInclude Include="GameDefinitions\EntitySystem.h">
       <Filter>GameDefinitions</Filter>
     </ClInclude>
-    <ClInclude Include="GameDefinitions\EntityManager.h">
-      <Filter>GameDefinitions</Filter>
-    </ClInclude>
     <ClInclude Include="GameDefinitions\Enumerations.h">
       <Filter>GameDefinitions</Filter>
     </ClInclude>
@@ -254,18 +224,6 @@
     <ClInclude Include="Osiris\OsirisExtender.h">
       <Filter>Osiris</Filter>
     </ClInclude>
-    <ClInclude Include="Osiris\Debugger\Debugger.h">
-      <Filter>Osiris\Debugger</Filter>
-    </ClInclude>
-    <ClInclude Include="Osiris\Debugger\DebugInterface.h">
-      <Filter>Osiris\Debugger</Filter>
-    </ClInclude>
-    <ClInclude Include="Osiris\Debugger\DebugMessages.h">
-      <Filter>Osiris\Debugger</Filter>
-    </ClInclude>
-    <ClInclude Include="Osiris\Debugger\osidebug.pb.h">
-      <Filter>Osiris\Debugger</Filter>
-    </ClInclude>
     <ClInclude Include="Osiris\Shared\CustomFunctions.h">
       <Filter>Osiris\Shared</Filter>
     </ClInclude>
@@ -297,9 +255,6 @@
       <Filter>Extender\Shared</Filter>
     </ClInclude>
     <ClInclude Include="Extender\Shared\ScriptHelpers.h">
-      <Filter>Extender\Shared</Filter>
-    </ClInclude>
-    <ClInclude Include="Extender\Shared\tinyxml2.h">
       <Filter>Extender\Shared</Filter>
     </ClInclude>
     <ClInclude Include="Extender\Shared\Utils.h">
@@ -356,15 +311,6 @@
     </ClInclude>
     <ClInclude Include="Lua\Shared\Proxies\LuaSetProxy.h">
       <Filter>Lua\Shared\Proxies</Filter>
-    </ClInclude>
-    <ClInclude Include="Lua\Debugger\LuaDebug.pb.h">
-      <Filter>Lua\Debugger</Filter>
-    </ClInclude>
-    <ClInclude Include="Lua\Debugger\LuaDebugger.h">
-      <Filter>Lua\Debugger</Filter>
-    </ClInclude>
-    <ClInclude Include="Lua\Debugger\LuaDebugMessages.h">
-      <Filter>Lua\Debugger</Filter>
     </ClInclude>
     <ClInclude Include="Lua\Shared\LuaBundle.h">
       <Filter>Lua\Shared</Filter>
@@ -514,7 +460,6 @@
     <ClInclude Include="GameDefinitions\Components\Trigger.h" />
     <ClInclude Include="GameDefinitions\Components\Death.h" />
     <ClInclude Include="GameDefinitions\AiHelpers.h" />
-    <ClInclude Include="GameDefinitions\Thoth.h" />
     <ClInclude Include="Extender\Client\VisualHelpers.h" />
     <ClInclude Include="Extender\Shared\Optick.h" />
     <ClInclude Include="GameDefinitions\Components\Effect.h" />
@@ -553,11 +498,7 @@
     <None Include="LuaScripts\Game.Math.lua" />
     <None Include="LuaScripts\Game.Tooltip.lua" />
     <None Include="LuaScripts\SandboxStartup.lua" />
-    <None Include="Misc\ExtIdeHelpers.lua" />
     <None Include="Lua\Libs\StatAttributes.inl">
-      <Filter>Lua\Shared</Filter>
-    </None>
-    <None Include="Lua\Libs\StatEnumerators.inl">
       <Filter>Lua\Shared</Filter>
     </None>
     <None Include="Lua\Libs\StatMisc.inl">
@@ -575,9 +516,6 @@
     <None Include="GameDefinitions\PropertyMaps\Stats.inl">
       <Filter>GameDefinitions\PropertyMaps</Filter>
     </None>
-    <None Include="Lua\LevelIteratorFunctions.inl">
-      <Filter>Lua\Shared</Filter>
-    </None>
     <None Include="GameDefinitions\PropertyMaps\ServerObjects.inl">
       <Filter>GameDefinitions\PropertyMaps</Filter>
     </None>
@@ -586,9 +524,6 @@
     </None>
     <None Include="GameHooks\EngineHooks.inl">
       <Filter>GameHooks</Filter>
-    </None>
-    <None Include="Osiris\Debugger\osidebug.proto">
-      <Filter>Osiris\Debugger</Filter>
     </None>
     <None Include="Lua\Server\FunctorEvents.inl">
       <Filter>Lua\Server</Filter>
@@ -625,9 +560,6 @@
     </None>
     <None Include="Lua\Shared\Proxies\LuaSetProxy.inl">
       <Filter>Lua\Shared\Proxies</Filter>
-    </None>
-    <None Include="Lua\Debugger\LuaDebug.proto">
-      <Filter>Lua\Debugger</Filter>
     </None>
     <None Include="LuaScripts\ClientStartup.lua">
       <Filter>LuaScripts</Filter>
@@ -853,17 +785,11 @@
     <Filter Include="LuaScripts">
       <UniqueIdentifier>{7e3d1d69-4254-4a02-aa81-5997dbc5c292}</UniqueIdentifier>
     </Filter>
-    <Filter Include="Lua\Debugger">
-      <UniqueIdentifier>{1219b7c1-9f8a-4459-818a-e658f5cd9fc6}</UniqueIdentifier>
-    </Filter>
     <Filter Include="Osiris">
       <UniqueIdentifier>{edd7ed75-04bb-411a-886f-f4e5144714ee}</UniqueIdentifier>
     </Filter>
     <Filter Include="Osiris\Functions">
       <UniqueIdentifier>{135d4463-ad2a-4d08-af20-09987534023e}</UniqueIdentifier>
-    </Filter>
-    <Filter Include="Osiris\Debugger">
-      <UniqueIdentifier>{bf35057d-4647-458e-b471-3958b10b2565}</UniqueIdentifier>
     </Filter>
     <Filter Include="Osiris\Shared">
       <UniqueIdentifier>{04414d2b-c64a-4e15-a91a-41ebff6ee2d3}</UniqueIdentifier>

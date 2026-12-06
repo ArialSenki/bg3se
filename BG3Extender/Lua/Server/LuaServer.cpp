@@ -12,7 +12,6 @@
 #include <GameDefinitions/Net.h>
 #include <GameDefinitions/Level.h>
 
-#include <Lua/LevelIteratorFunctions.inl>
 #include <Lua/Server/FunctorEvents.inl>
 #include <Lua/Server/ServerEntityReplicationEvents.inl>
 
@@ -140,11 +139,6 @@ namespace bg3se::esv::lua
     ServerState::~ServerState()
     {
         if (gExtender) {
-            auto debugger = gExtender->GetLuaDebugger();
-            if (debugger) {
-                debugger->ServerStateDeleted();
-            }
-
             // FIXME - HANDLE IN SERVER LOGIC!
             gExtender->GetServer().Osiris().GetCustomFunctionManager().ClearDynamicEntries();
         }
@@ -166,11 +160,6 @@ namespace bg3se::esv::lua
         gExtender->GetServer().GetExtensionState().LuaLoadBuiltinFile("ServerStartup.lua");
         // Ext is not writeable after loading SandboxStartup!
         gExtender->GetServer().GetExtensionState().LuaLoadBuiltinFile("SandboxStartup.lua");
-
-        auto debugger = gExtender->GetLuaDebugger();
-        if (debugger) {
-            debugger->ServerStateCreated(this);
-        }
     }
 
 

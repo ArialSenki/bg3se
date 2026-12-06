@@ -21,8 +21,6 @@ void ApplyConfig(ExtenderConfig& config, Document& root)
     ConfigGet(root, "ExtendStory", config.ExtendStory);
     ConfigGet(root, "SendCrashReports", config.SendCrashReports);
     ConfigGet(root, "ForceCrashReporting", config.ForceCrashReporting);
-    ConfigGet(root, "EnableDebugger", config.EnableDebugger);
-    ConfigGet(root, "EnableLuaDebugger", config.EnableLuaDebugger);
     ConfigGet(root, "DeveloperMode", config.DeveloperMode);
     ConfigGet(root, "ClearOnReset", config.ClearOnReset);
     ConfigGet(root, "EnableAchievements", config.EnableAchievements);
@@ -34,8 +32,6 @@ void ApplyConfig(ExtenderConfig& config, Document& root)
     ConfigGet(root, "Optick", config.Optick);
     ConfigGet(root, "MergeVirtualTextures", config.MergeVirtualTextures);
 
-    ConfigGet(root, "DebuggerPort", config.DebuggerPort);
-    ConfigGet(root, "LuaDebuggerPort", config.LuaDebuggerPort);
     ConfigGet(root, "DebugFlags", config.DebugFlags);
 
     ConfigGet(root, "LogDirectory", config.LogDirectory);

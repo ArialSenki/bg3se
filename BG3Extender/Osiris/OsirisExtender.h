@@ -2,9 +2,6 @@
 
 #include <Extender/Shared/ExtenderConfig.h>
 #include <GameDefinitions/Osiris.h>
-#include <Osiris/Debugger/DebugInterface.h>
-#include <Osiris/Debugger/DebugMessages.h>
-#include <Osiris/Debugger/Debugger.h>
 #include <GameHooks/OsirisWrappers.h>
 #include <Osiris/Shared/CustomFunctions.h>
 #include <Osiris/Shared/NodeHooks.h>
@@ -99,7 +96,6 @@ private:
 
     void OnRegisterDIVFunctions(void *, DivFunctions *);
     void OnInitGame(void *);
-    void OnDeleteAllData(void *, bool);
 
     void OnError(char const * Message);
     void OnAssert(bool Successful, char const * Message, bool Unknown2);
@@ -107,7 +103,6 @@ private:
     void OnAfterOsirisLoad(void * Osiris, void * Buf, int retval);
     bool MergeWrapper(bool (*next)(void *, wchar_t *), void * Osiris, wchar_t * Src);
     ReturnCode OnEvent(ReturnCode(*next)(void*, uint32_t, OsiArgumentDesc*), void*, uint32_t, OsiArgumentDesc*);
-    void RuleActionCall(void (*next)(RuleActionNode *, void *, void *, void *, void *), RuleActionNode * Action, void * a1, void * a2, void * a3, void * a4);
 
     std::wstring logFilename_;
     std::wstring logType_;
@@ -115,10 +110,6 @@ private:
     bool storyLoaded_{ false };
     std::recursive_mutex storyLoadLock_;
 
-    std::unique_ptr<std::thread> debuggerThread_;
-    std::unique_ptr<OsirisDebugInterface> debugInterface_;
-    std::unique_ptr<osidbg::DebugMessageHandler> debugMsgHandler_;
-    std::unique_ptr<osidbg::Debugger> debugger_;
 
     void RestartLogging(std::wstring const & Type);
 };

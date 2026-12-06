@@ -19,12 +19,6 @@ end
 
 _I._DoStartup()
 
--- Test runner helper
-if Ext.Debug.IsDeveloperMode() then
-    Ext.Utils.LoadTestLibrary()
-    Ext.Utils.Include(nil, "builtin://Libs/DevelopmentHelpers.lua")
-end
-
 function _C()
     local controlled = Ext.Entity.GetAllEntitiesWithComponent("ClientControl")
     for _,entity in pairs(controlled) do

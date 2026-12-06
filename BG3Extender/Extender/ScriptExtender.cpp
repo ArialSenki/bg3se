@@ -30,11 +30,6 @@ decltype(ScriptExtender::AppLoadGraphicSettings)* decltype(ScriptExtender::AppLo
 
 std::unique_ptr<ScriptExtender> gExtender;
 
-void LuaDebugThreadRunner(LuaDebugInterface& intf)
-{
-    intf.Run();
-}
-
 ScriptExtender::ScriptExtender()
     : server_(config_),
     client_(config_),
@@ -136,20 +131,6 @@ void ScriptExtender::Initialize()
     }
 #endif
 
-    if (config_.EnableLuaDebugger && luaDebuggerThread_ == nullptr) {
-        DEBUG("Starting Lua debugger server");
-        try {
-            luaDebugInterface_ = std::make_unique<LuaDebugInterface>(config_.LuaDebuggerPort);
-            luaDebugMsgHandler_ = std::make_unique<lua::dbg::DebugMessageHandler>(std::ref(*luaDebugInterface_));
-            luaDebuggerThread_ = new std::thread(std::bind(LuaDebugThreadRunner, std::ref(*luaDebugInterface_)));
-            luaDebugger_ = std::make_unique<lua::dbg::Debugger>(std::ref(*luaDebugMsgHandler_));
-            DEBUG("Lua debugger listening on 127.0.0.1:%d; DBG protocol version %d",
-                config_.LuaDebuggerPort, lua::dbg::DebugMessageHandler::ProtocolVersion);
-        } catch (std::exception& e) {
-            ERR("Lua debugger startup failed: %s", e.what());
-        }
-    }
-
     auto initEnd = std::chrono::high_resolution_clock::now();
     auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(initEnd - initStart).count();
     DEBUG("Library startup took %lld ms", ms);
@@ -183,10 +164,6 @@ void ScriptExtender::LogOsirisError(std::string_view msg)
 {
     gCoreLibPlatformInterface.GlobalConsole->Print(DebugMessageType::Error, msg.data());
     server_.Osiris().LogError(msg);
-
-    if (luaDebugger_) {
-        luaDebugger_->OnGenericError(msg.data());
-    }
 }
 
 void ScriptExtender::LogOsirisWarning(std::string_view msg)
@@ -585,9 +562,6 @@ void ScriptExtender::PostStartup()
         }
 
         engineHooks_.FileReader__ctor.SetWrapper(&ScriptExtender::OnFileReaderCreate, this);
-        //engineHooks_.Kernel_FindFirstFileW.SetWrapper(&ScriptExtender::OnFindFirstFileW, this);
-        //engineHooks_.Kernel_FindNextFileW.SetWrapper(&ScriptExtender::OnFindNextFileW, this);
-        //engineHooks_.Kernel_FindClose.SetWrapper(&ScriptExtender::OnFindClose, this);
         
         engineHooks_.RPGStats__Load.SetWrapper(&ScriptExtender::OnStatsLoad, this);
         engineHooks_.ecs__EntityWorld__Update.SetWrapper(&ScriptExtender::OnECSUpdate, this);

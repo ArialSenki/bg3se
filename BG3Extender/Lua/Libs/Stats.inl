@@ -106,24 +106,10 @@ Array<FixedString> GetStats(std::optional<FixedString> statType)
     Array<FixedString> names;
     if (!statType) {
         names = FetchStatEntries(stats, FixedString{});
-    /* } else if (*statType == GFS.strSkillSet) {
-        names = FetchSkillSetEntries(stats);
-    } else if (*statType == GFS.strEquipmentSet) {
-        names = FetchEquipmentSetEntries(stats);*/
     } else if (*statType == GFS.strTreasureTable) {
         names = FetchTreasureTableEntries(stats);
     } else if (*statType == GFS.strTreasureCategory) {
         names = FetchTreasureCategoryEntries(stats);
-    /* } else if (*statType == GFS.strItemCombination) {
-        names = FetchItemComboEntries(stats);
-    } else if (*statType == GFS.strItemComboProperty) {
-        names = FetchItemComboPropertyEntries(stats);
-    } else if (*statType == GFS.strCraftingPreviewData) {
-        names = FetchItemComboPreviewDataEntries(stats);
-    } else if (*statType == GFS.strItemGroup) {
-        names = FetchItemGroupEntries(stats);
-    } else if (*statType == GFS.strNameGroup) {
-        names = FetchItemNameGroupEntries(stats);*/
     } else {
         names = FetchStatEntries(stats, *statType);
     }

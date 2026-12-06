@@ -1258,7 +1258,8 @@ local _DefaultOpts = {
 
 --- @param outputPath? string
 --- @param opts? GenerateIdeHelpersOptions
-Ext.Types.GenerateIdeHelpers = function (outputPath, opts)
+-- Returned to the lazy Ext.Types.GenerateIdeHelpers stub in ServerStartup.lua, which loads this file on first use.
+local function GenerateIdeHelpers(outputPath, opts)
     local options = {}
     if type(opts) == "table" then
         options = opts
@@ -1275,3 +1276,5 @@ Ext.Types.GenerateIdeHelpers = function (outputPath, opts)
 
     return gen.Text
 end
+
+return GenerateIdeHelpers

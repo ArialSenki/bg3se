@@ -297,11 +297,6 @@ TextureAtlasMap* GetTextureAtlasManager()
     return *GetStaticSymbols().ls__gTextureAtlasMap;
 }
 
-TextureAtlas* GetTextureAtlas(STDString path)
-{
-    return (*GetStaticSymbols().ls__gTextureAtlasMap)->AtlasMap.get_or_default(path);
-}
-
 TextureAtlas* GetIconAtlas(FixedString icon)
 {
     return (*GetStaticSymbols().ls__gTextureAtlasMap)->IconMap.get_or_default(icon);

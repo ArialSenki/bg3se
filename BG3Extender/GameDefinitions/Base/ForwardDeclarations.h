@@ -316,9 +316,4 @@ namespace extui
     struct Renderable;
 }
 
-namespace osidbg
-{
-    class Debugger;
-}
-
 END_SE()

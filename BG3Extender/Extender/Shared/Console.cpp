@@ -170,13 +170,6 @@ void DebugConsole::HandleCommand(std::string const& cmd)
 void DebugConsole::Print(DebugMessageType type, char const* msg)
 {
     Console::Print(type, msg);
-
-    if (!silence_ && gExtender) {
-        auto debugger = gExtender->GetLuaDebugger();
-        if (debugger && debugger->IsDebuggerReady()) {
-            debugger->OnLogMessage(type, msg);
-        }
-    }
 }
 
 void DebugConsole::ConsoleThread()

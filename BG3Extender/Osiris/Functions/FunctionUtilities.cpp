@@ -54,52 +54,6 @@ namespace bg3se
 
     namespace esv
     {
-        /*IEoCServerObject* EntityWorld::GetGameObject(char const* nameGuid, bool logError)
-        {
-            if (nameGuid == nullptr) {
-                OsiError("Attempted to look up object with null name!");
-                return nullptr;
-            }
-
-            auto character = GetCharacter(nameGuid, false);
-            if (character != nullptr) {
-                return character;
-            }
-
-            auto item = GetItem(nameGuid, false);
-            if (item != nullptr) {
-                return item;
-            }
-
-            if (logError) {
-                OsiError("No EoC server object found with GUID '" << nameGuid << "'");
-            }
-
-            return nullptr;
-        }
-
-        IEoCServerObject* EntityWorld::GetGameObject(ComponentHandle handle, bool logError)
-        {
-            if (!handle) {
-                return nullptr;
-            }
-
-            switch ((ObjectType)handle.GetType()) {
-            case ObjectType::ServerCharacter:
-                return GetCharacter(handle, logError);
-
-            case ObjectType::ServerItem:
-                return GetItem(handle, logError);
-
-            case ObjectType::ServerProjectile:
-                return GetProjectile(handle, logError);
-
-            default:
-                OsiError("GameObjects with handle type " << handle.GetType() << " not supported!");
-                return nullptr;
-            }
-        }*/
-
         ecs::EntityWorld* GetEntityWorld()
         {
             auto server = GetEoCServer();

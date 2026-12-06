@@ -58,17 +58,10 @@ Ext.DumpShallow = function (val)
     Ext.Log.Print(Ext.Json.Stringify(val, opts))
 end
 
+-- The extender's own test suite isn't bundled in this build; kept so callers get an error message
+-- instead of a missing function.
 Ext.Utils.LoadTestLibrary = function ()
-    local env = {}
-    env._G = env
-    setmetatable(env, {__index = _G})
-    Ext.Test = env
-
-    if Ext.IsServer() then
-        Ext.Utils.Include(nil, "builtin://Tests/ServerTestRunner.lua", env)
-    else
-        Ext.Utils.Include(nil, "builtin://Tests/ClientTestRunner.lua", env)
-    end
+    Ext.Log.PrintError("Ext.Utils.LoadTestLibrary(): the extender's test suite isn't included in this build")
 end
 
 Ext.OnNextTick = function (fun)

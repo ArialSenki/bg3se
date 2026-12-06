@@ -318,16 +318,6 @@ void DefaultDestroy(void* ptr)
 }
 
 template <class T>
-void DefaultProxyDestroy(void** ptr)
-{
-    if (*ptr) {
-        (static_cast<T*>(*ptr))->~T();
-        GameFree(*ptr);
-        *ptr = nullptr;
-    }
-}
-
-template <class T>
 void DefaultSerialize(lua_State* L, void const* ptr)
 {
     Serialize(L, static_cast<T const*>(ptr));

@@ -68,10 +68,6 @@ void SetupScriptExtender(HMODULE hModule)
     }
 
     gExtender->Initialize();
-
-#if 0
-    DEBUG(" ***** ScriptExtender setup completed ***** ");
-#endif
 }
 
 HANDLE ExtenderMutex{ NULL };

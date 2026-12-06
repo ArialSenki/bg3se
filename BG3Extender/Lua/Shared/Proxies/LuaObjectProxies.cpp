@@ -317,18 +317,6 @@ inline constexpr GenericPropertyMap::TDestructor* GetDestructor()
 }
 
 template <class T>
-inline constexpr GenericPropertyMap::TDestructor* GetProxyDestructor()
-{
-    if constexpr (IsProxyComponentType<T>
-        && std::is_default_constructible_v<T> 
-        && !std::is_trivially_destructible_v<T>) {
-        return &(DefaultProxyDestroy<T>);
-    } else {
-        return nullptr;
-    }
-}
-
-template <class T>
 inline constexpr GenericPropertyMap::TAssigner* GetAssigner()
 {
     if constexpr (std::is_default_constructible_v<T> && !std::is_base_of_v<Noesis::BaseObject, T> && !std::is_base_of_v<Noesis::Interface, T>
@@ -351,13 +339,6 @@ void ProcessPropertyMapDefinitions(PropertyMapRegistrationEntry const* defn)
         case PropertyMapEntryType::Class:
         {
             pm = new GenericPropertyMap();
-
-            /*auto& ty = TypeInformationRepository::GetInstance().RegisterType(FixedString(entry.Cls.TypeName));
-            ty.Kind = LuaTypeId::Object;
-            ty.PropertyMap = pm;
-            if (entry.Cls.ComponentName != nullptr) {            
-                ty.ComponentName = FixedString(entry.Cls.ComponentName);
-            }*/
 
             pm->Init();
             pm->Name = FixedString(entry.Cls.Name);

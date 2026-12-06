@@ -169,20 +169,6 @@ namespace bg3se
         return LoadModConfig(mod, root, config);
     }
 
-    std::optional<bool> GetConfigBool(Value const& node, std::string_view const& key)
-    {
-        auto v = node.FindMember(key.data());
-        if (v != node.MemberEnd()) {
-            if (v->value.IsBool()) {
-                return v->value.GetBool();
-            } else {
-                OsiError("Config option '" << key << "' should be a boolean.");
-            }
-        }
-
-        return {};
-    }
-
     std::optional<int32_t> GetConfigInt(Value const& node, std::string_view const& key)
     {
         auto v = node.FindMember(key.data());
@@ -437,25 +423,7 @@ namespace bg3se
             return {};
         }
 
-        loadedFiles_.insert(std::make_pair(scriptName, path));
-        auto fullPath = GetStaticSymbols().ToPath(path, PathRootType::Data);
-        loadedFileFullPaths_.insert(std::make_pair(scriptName, fullPath));
-
-        auto result = LuaLoadGameFile(reader, scriptName.empty() ? path : scriptName, globalsIdx);
-
-        if (!result) {
-            auto it = loadedFiles_.find(scriptName);
-            if (it != loadedFiles_.end()) {
-                loadedFiles_.erase(it);
-            }
-
-            auto fit = loadedFileFullPaths_.find(scriptName);
-            if (fit != loadedFileFullPaths_.end()) {
-                loadedFileFullPaths_.erase(fit);
-            }
-        }
-
-        return result;
+        return LuaLoadGameFile(reader, scriptName.empty() ? path : scriptName, globalsIdx);
     }
 
     std::optional<int> ExtensionStateBase::LuaLoadModScript(STDString const & modNameGuid, STDString const & fileName, 

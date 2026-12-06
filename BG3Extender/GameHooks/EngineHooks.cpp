@@ -16,10 +16,6 @@ void EngineHooks::HookAll()
 
     auto& sym = GetStaticSymbols();
 
-    /*if (sym.AppInstance != nullptr && *sym.AppInstance != nullptr) {
-        sym.App__OnInputEvent = (*sym.AppInstance)->__vftable->OnInputEvent;
-    }*/
-
 #define HOOK_DEFN(name, sym, defn) if (GetStaticSymbols().sym != nullptr) { name.Wrap(GetStaticSymbols().sym); }
 #include <GameHooks/EngineHooks.inl>
 #undef HOOK_DEFN

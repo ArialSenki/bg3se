@@ -175,24 +175,6 @@ bool Object::TrySetValue(lua_State* L, StatModifierCache const& attribute, int i
             return SetRollConditions(attribute, conditions);
         }
 
-        /*case RPGEnumerationType::StatsFunctors:
-        {
-            Functors* functor = stats->ConstructFunctorSet(attributeName);
-            lua_pushvalue(L, index);
-            LuaRead(L, functor);
-            lua_pop(L, 1);
-
-            Array<FunctorInfo> functors;
-            if (functor) {
-                FunctorInfo functorInfo;
-                functorInfo.Name = GFS.strDefault;
-                functorInfo.Functor = functor;
-                functors.Add(functorInfo);
-            }
-
-            return SetFunctors(attribute, functors);
-        }*/
-
         case RPGEnumerationType::Requirements:
         {
             Array<Requirement> requirements;

@@ -111,16 +111,6 @@ namespace bg3se
             return modConfigs_;
         }
 
-        inline std::unordered_map<STDString, STDString> const& GetLoadedFiles() const
-        {
-            return loadedFiles_;
-        }
-
-        inline std::unordered_map<STDString, STDString> const& GetLoadedFileFullPaths() const
-        {
-            return loadedFileFullPaths_;
-        }
-
         inline UserVariableManager& GetUserVariables()
         {
             return userVariables_;
@@ -159,10 +149,6 @@ namespace bg3se
         bool server_{ false };
         ExtensionStateContext context_{ ExtensionStateContext::Uninitialized };
         ExtensionStateContext nextContext_{ ExtensionStateContext::Uninitialized };
-
-        // Keep track of the list of loaded files so we can pass them to the debugger
-        std::unordered_map<STDString, STDString> loadedFiles_;
-        std::unordered_map<STDString, STDString> loadedFileFullPaths_;
 
         UserVariableManager userVariables_;
         ModVariableManager modVariables_;

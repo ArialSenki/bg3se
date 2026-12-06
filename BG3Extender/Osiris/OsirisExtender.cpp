@@ -7,11 +7,6 @@
 namespace bg3se
 {
 
-void OsirisDebugThreadRunner(OsirisDebugInterface & intf)
-{
-    intf.Run();
-}
-
 OsirisExtender::OsirisExtender(ExtenderConfig & config)
     : config_(config), 
     injector_(wrappers_, customFunctions_),
@@ -32,14 +27,12 @@ void OsirisExtender::Initialize()
 
     wrappers_.RegisterDivFunctions.SetPreHook(&OsirisExtender::OnRegisterDIVFunctions, this);
     wrappers_.InitGame.SetPreHook(&OsirisExtender::OnInitGame, this);
-    wrappers_.DeleteAllData.SetPreHook(&OsirisExtender::OnDeleteAllData, this);
     wrappers_.Error.SetPreHook(&OsirisExtender::OnError, this);
     wrappers_.Assert.SetPreHook(&OsirisExtender::OnAssert, this);
     wrappers_.Compile.SetWrapper(&OsirisExtender::CompileWrapper, this);
     wrappers_.Load.SetPostHook(&OsirisExtender::OnAfterOsirisLoad, this);
     wrappers_.Merge.SetWrapper(&OsirisExtender::MergeWrapper, this);
     wrappers_.Event.SetWrapper(&OsirisExtender::OnEvent, this);
-    wrappers_.RuleActionCall.SetWrapper(&OsirisExtender::RuleActionCall, this);
 
     injector_.Initialize();
     functionLibrary_.Register();
@@ -49,18 +42,6 @@ void OsirisExtender::Initialize()
 void OsirisExtender::Shutdown()
 {
     if (!initialized_) return;
-
-    if (debugger_) {
-        debugger_.reset();
-    }
-
-    if (debuggerThread_) {
-        debugInterface_->Shutdown();
-        debuggerThread_->join();
-        debugMsgHandler_.reset();
-        debugInterface_.reset();
-        debuggerThread_.reset();
-    }
 
     wrappers_.Shutdown();
     initialized_ = false;
@@ -134,53 +115,15 @@ void OsirisExtender::OnRegisterDIVFunctions(void * Osiris, DivFunctions * Functi
 
     storyLoaded_ = false;
     dynamicGlobals_.OsirisObject = Osiris;
-    uint8_t * interfaceLoadPtr = nullptr;
-    auto errorMessageFunc = ResolveRealFunctionAddress((uint8_t *)wrappers_.ErrorOriginal);
 
     if (config_.EnableLogging) {
         RestartLogging(L"Osiris Runtime");
-    }
-
-#if 0
-    DEBUG("ScriptExtender::OnRegisterDIVFunctions: Initializing story.");
-    DEBUG("\tErrorMessageProc = %p", errorMessageFunc);
-    DEBUG("\tOsirisManager = %p", Globals.Manager);
-    DEBUG("\tOsirisInterface = %p", osirisInterface);
-#endif
-
-    // FIXME - move to DebuggerHooks
-    if (config_.EnableDebugger) {
-        if (!debuggerThread_) {
-            DEBUG("Starting debugger server");
-            try {
-                debugInterface_ = std::make_unique<OsirisDebugInterface>(config_.DebuggerPort);
-                debugMsgHandler_ = std::make_unique<osidbg::DebugMessageHandler>(std::ref(*debugInterface_));
-                debuggerThread_ = std::make_unique<std::thread>(std::bind(OsirisDebugThreadRunner, std::ref(*debugInterface_)));
-                DEBUG("Osiris debugger listening on 127.0.0.1:%d; DBG protocol version %d", 
-                    config_.DebuggerPort, osidbg::DebugMessageHandler::ProtocolVersion);
-            } catch (std::exception & e) {
-                ERR("Osiris debugger start failed: %s", e.what());
-            }
-        }
     }
 }
 
 void OsirisExtender::OnInitGame(void * Osiris)
 {
     DEBUG("OsirisExtender::OnInitGame()");
-    if (debugger_) {
-        debugger_->GameInitHook();
-    }
-    DEBUG("OnRegisterDIVFunctions END");
-}
-
-void OsirisExtender::OnDeleteAllData(void * Osiris, bool DeleteTypes)
-{
-    if (debugger_) {
-        DEBUG("OsirisExtender::OnDeleteAllData()");
-        debugger_->DeleteAllDataHook();
-        debugger_.reset();
-    }
 }
 
 void OsirisExtender::OnError(char const * Message)
@@ -248,18 +191,8 @@ void OsirisExtender::OnAfterOsirisLoad(void * Osiris, void * Buf, int retval)
 {
     std::lock_guard _(storyLoadLock_);
 
-    if (debuggerThread_) {
-        HookNodeVMTs();
-    }
-
     storyLoaded_ = true; 
     DEBUG("ScriptExtender::OnAfterOsirisLoad: %d nodes", (*wrappers_.Globals.Nodes)->Db.Size);
-
-    if (debuggerThread_ && nodeVmtWrappers_) {
-        debugger_.reset();
-        debugger_ = std::make_unique<osidbg::Debugger>(wrappers_.Globals, std::ref(*debugMsgHandler_));
-        debugger_->StoryLoaded();
-    }
 
     if (gExtender->GetServer().HasExtensionState()) {
         gExtender->GetServer().GetExtensionState().StoryLoaded();
@@ -277,15 +210,7 @@ bool OsirisExtender::MergeWrapper(bool (*next)(void*, wchar_t*), void * Osiris, 
         gExtender->GetServer().GetExtensionState().StorySetMerging(true);
     }
 
-    if (debugger_ != nullptr) {
-        debugger_->MergeStarted();
-    }
-
     bool retval = next(Osiris, Src);
-
-    if (debugger_ != nullptr) {
-        debugger_->MergeFinished();
-    }
 
     if (gExtender->GetServer().HasExtensionState()) {
         gExtender->GetServer().GetExtensionState().StorySetMerging(false);
@@ -310,19 +235,6 @@ ReturnCode OsirisExtender::OnEvent(ReturnCode(*next)(void*, uint32_t, OsiArgumen
     }
 
     return ret;
-}
-
-void OsirisExtender::RuleActionCall(void (*next)(RuleActionNode*, void*, void*, void*, void*), RuleActionNode * Action, void * a1, void * a2, void * a3, void * a4)
-{
-    if (debugger_ != nullptr) {
-        debugger_->RuleActionPreHook(Action);
-    }
-
-    next(Action, a1, a2, a3, a4);
-
-    if (debugger_ != nullptr) {
-        debugger_->RuleActionPostHook(Action);
-    }
 }
 
 void OsirisExtender::InitRuntimeLogging()

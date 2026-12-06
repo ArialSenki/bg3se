@@ -10,8 +10,8 @@
 #include <Lua/Shared/EntityEventHelpers.inl>
 
 // Callback from the Lua runtime when a handled (i.e. pcall/xpcall'd) error was thrown.
-// This is needed to capture errors for the Lua debugger, as there is no
-// built-in mechanism to capture handled errors.
+// It used to forward the error to the Lua debugger, which this build doesn't have;
+// the patched Lua runtime (LuaLib) still calls it, so it stays as an empty function.
 //
 // Lua ldebug.c (line ~639) must be patched like this:
 //
@@ -24,15 +24,6 @@
 //
 void nse_lua_report_handled_error(lua_State* L)
 {
-    char const* err = "(Unknown)";
-    if (lua_type(L, -1) == LUA_TSTRING) {
-        err = lua_tostring(L, -1);
-    }
-
-    auto debugger = bg3se::gExtender->GetLuaDebugger();
-    if (debugger) {
-        debugger->OnLuaError(L, err);
-    }
 }
 
 BEGIN_NS(lua)
@@ -349,11 +340,6 @@ int LuaPanic(lua_State * L)
         err = lua_tostring(L, -1);
     }
 
-    auto debugger = gExtender->GetLuaDebugger();
-    if (debugger) {
-        debugger->OnLuaError(L, err);
-    }
-
     throw Exception(err);
 }
 
@@ -555,11 +541,6 @@ void State::FinishStartup()
 {
     se_assert(!startupDone_);
     startupDone_ = true;
-
-    auto debugger = gExtender->GetLuaDebugMessageHandler();
-    if (debugger && debugger->IsDebuggerReady()) {
-        debugger->SendModInfo();
-    }
 }
         
 void State::OpenLibs()

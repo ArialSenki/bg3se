@@ -271,39 +271,6 @@ void OsiFunction::OsiCall(lua_State * L) const
 
 void OsiFunction::OsiDeferredNotification(lua_State * L) const
 {
-    /*auto funcArgs = function_->Signature->Params->Params.Size;
-    int numArgs = lua_gettop(L);
-    if (numArgs - 1 != funcArgs) {
-        luaL_error(L, "Incorrect number of arguments for '%s'; expected %d, got %d",
-            function_->Signature->Name, funcArgs, numArgs - 1);
-        return;
-    }
-
-    auto story = GetStaticSymbols().GetStoryImplementation();
-    if (story == nullptr || story->Manager == nullptr) {
-        luaL_error(L, "Called when Osiris is not yet initialized");
-        return;
-    }
-
-    auto key = function_->Key;
-    if (key[0] != 3 || key[1] != 0 || key[2] >= story->Manager->Functions.size() || key[3] != 1) {
-        luaL_error(L, "No engine function found with this Osiris function ID");
-    }
-
-    auto func = story->Manager->Functions[key[2]];
-    if (func->FunctionType != 3) {
-        luaL_error(L, "Attempted to defer notification on something that is not an event");
-    }
-
-    auto notification = static_cast<osi::OsirisNotification*>(func);
-
-    auto arg = notification->ArgumentDescs;
-    for (uint32_t i = 0; i < funcArgs; i++) {
-        LuaToOsi(L, i + 2, arg->Value, (ValueType)arg->Value.TypeId, false, true);
-        arg = arg->NextParam;
-    }
-
-    story->Manager->QueueNotification(notification);*/
     OsiError("FIXME: OsiDeferredNotification not implemented yet!");
 }
 

@@ -29,7 +29,6 @@ public:
 
     WRAPPABLE(int(void *, DivFunctions *), RegisterDivFunctions);
     WRAPPABLE(int(void *), InitGame);
-    WRAPPABLE(void(void *, bool), DeleteAllData);
     WRAPPABLE(void(void *, MappingInfo **, uint32_t *), GetFunctionMappings);
 
     WRAPPABLE(void(void * Osiris, wchar_t const * Path, std::ios_base::openmode Mode), OpenLogFile);
@@ -39,9 +38,6 @@ public:
     WRAPPABLE(int(void *, void *), Load);
     WRAPPABLE(bool(void *, wchar_t *), Merge);
     WRAPPABLE(ReturnCode(void *, uint32_t, OsiArgumentDesc *), Event);
-
-    RuleActionCallProc OriginalRuleActionCallProc{ nullptr };
-    WRAPPABLE(void(RuleActionNode *, void *, void *, void *, void *), RuleActionCall);
 
     WRAPPABLE(bool(uint32_t FunctionHandle, OsiArgumentDesc * Params), Call);
     WRAPPABLE(bool(uint32_t FunctionHandle, OsiArgumentDesc * Params), Query);
@@ -69,7 +65,6 @@ private:
 
     std::optional<bool> resolvedVMTs_;
 
-    void * FindRuleActionCallProc();
     void FindOsirisGlobals(FARPROC CtorProc);
     void FindDebugFlags(FARPROC SetOptionProc);
     bool ResolveNodeVMTsInternal();

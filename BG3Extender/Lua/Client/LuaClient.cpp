@@ -70,13 +70,6 @@ ClientState::~ClientState()
         gExtender->IMGUI().SetObjects(nullptr);
         delete imgui_;
     }
-
-    if (gExtender) {
-        auto debugger = gExtender->GetLuaDebugger();
-        if (debugger) {
-            debugger->ClientStateDeleted();
-        }
-    }
 }
 
 void ClientState::Initialize()
@@ -89,11 +82,6 @@ void ClientState::Initialize()
     gExtender->GetClient().GetExtensionState().LuaLoadBuiltinFile("ClientStartup.lua");
     // Ext is not writeable after loading SandboxStartup!
     gExtender->GetClient().GetExtensionState().LuaLoadBuiltinFile("SandboxStartup.lua");
-
-    auto debugger = gExtender->GetLuaDebugger();
-    if (debugger) {
-        debugger->ClientStateCreated(this);
-    }
 }
 
 bool ClientState::IsClient()

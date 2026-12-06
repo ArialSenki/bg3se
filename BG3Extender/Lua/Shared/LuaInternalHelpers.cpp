@@ -78,11 +78,6 @@ TValue* lua_index2addr(lua_State* L, int idx)
     }
 }
     
-TValue* lua_get_top_addr(lua_State* L)
-{
-    return L->top - 1;
-}
-    
 Table* lua_get_top_table_unsafe(lua_State* L)
 {
     return hvalue(L->top - 1);

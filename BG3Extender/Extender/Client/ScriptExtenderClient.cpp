@@ -320,9 +320,6 @@ void ScriptExtender::OnUpdateGuarded(void* self, GameTime* time)
     gExtender->IMGUI().Update();
     if (extensionState_) {
         extensionState_->OnUpdate(*time);
-        if (gExtender->GetLuaDebugger()) {
-            gExtender->GetLuaDebugger()->ClientTick();
-        }
     }
 
 }

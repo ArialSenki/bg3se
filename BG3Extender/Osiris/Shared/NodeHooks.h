@@ -55,7 +55,6 @@ namespace bg3se
         void WrappedDeleteTuple(Node * node, TuplePtrLL * tuple);
         bool WrappedCallQuery(Node * node, OsiArgumentDesc * args);
 
-        osidbg::Debugger* DebuggerAttachment{ nullptr };
         esv::lua::OsirisCallbackManager* OsirisCallbacksAttachment{ nullptr };
 
         NodeType GetType(Node * node);

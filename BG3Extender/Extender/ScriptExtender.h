@@ -11,8 +11,6 @@
 #include <Extender/Shared/UseActions.h>
 #include <Extender/Shared/Hooks.h>
 #include <Extender/Shared/UpdaterAPI.h>
-#include <Lua/Debugger/LuaDebugger.h>
-#include <Lua/Debugger/LuaDebugMessages.h>
 #include <Lua/Shared/LuaBundle.h>
 #include <Lua/Shared/Proxies/LuaCppClass.h>
 #include <GameHooks/OsirisWrappers.h>
@@ -69,16 +67,6 @@ public:
     inline LibraryManager & GetLibraryManager()
     {
         return Libraries;
-    }
-
-    inline lua::dbg::Debugger* GetLuaDebugger()
-    {
-        return luaDebugger_.get();
-    }
-
-    inline lua::dbg::DebugMessageHandler* GetLuaDebugMessageHandler()
-    {
-        return luaDebugMsgHandler_.get();
     }
 
     ExtensionStateBase* GetCurrentExtensionState();
@@ -178,11 +166,6 @@ private:
     ExtenderConfig config_;
     bool postStartupDone_{ false };
     bool updateHooksAdded_{ false };
-
-    std::thread* luaDebuggerThread_{ nullptr };
-    std::unique_ptr<LuaDebugInterface> luaDebugInterface_;
-    std::unique_ptr<lua::dbg::DebugMessageHandler> luaDebugMsgHandler_;
-    std::unique_ptr<lua::dbg::Debugger> luaDebugger_;
 
     GameVersionInfo gameVersion_;
     ULONGLONG startTime_{ 0 };

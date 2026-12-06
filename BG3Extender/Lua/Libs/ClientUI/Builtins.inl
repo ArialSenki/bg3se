@@ -623,12 +623,7 @@ void BaseObservableCollection::ClearItems()
 
     BaseCollection::ClearItems();
 
-    /*
-    mPropertyChanged(this, PropertyChangedEventArgs{
-        .propertyName = SymCount
-    });
-    // FIXME - NOTIFY Count, Item[]
-    */
+    // FIXME - notify PropertyChanged for Count and Item[]
 
     mCollectionChanged(this, NotifyCollectionChangedEventArgs{
         .action = NotifyCollectionChangedAction_Reset,

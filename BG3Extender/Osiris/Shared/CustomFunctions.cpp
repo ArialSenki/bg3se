@@ -50,17 +50,6 @@ bool CustomFunction::ValidateParam(CustomFunctionParam const & param, OsiArgumen
     return true;
 }
 
-// FIXME - REMOVE - FunctionNameHash is the same
-uint32_t OsiTypeHash(char const* str)
-{
-    uint32_t hash{ 0 };
-    while (*str) {
-        hash = (*str++ | 0x20) + 129 * (hash % 4294967);
-    }
-
-    return hash;
-}
-
 std::unordered_map<ValueType, STDString> ConstructOsiTypeMap()
 {
     std::unordered_map<ValueType, STDString> types;
@@ -612,9 +601,6 @@ void CustomFunctionInjector::OnAfterGetFunctionMappings(void * Osiris, MappingIn
         } else {
             osiToDivMappings_.insert(std::make_pair(mapping.Id, mapped->Handle()));
             divToOsiMappings_.insert(std::make_pair(mapped->Handle(), mapping.Id));
-#if 0
-            DEBUG("Function mapping (%s): %08x --> %08x", mapping.Name, mapping.Id, (unsigned int)mapped->Handle());
-#endif
         }
     }
 
@@ -672,12 +658,6 @@ bool CustomFunctionInjector::QueryWrapper(DivFunctions::CallProc next, uint32_t 
 void CustomFunctionInjector::ExtendStoryHeader(std::wstring const & headerPath)
 {
     extendingStory_ = true;
-
-#if 0
-    DEBUG("CustomFunctionInjector::ExtendStoryHeader(): Appending to header:\r\n");
-    OutputDebugStringA(headers.c_str());
-    std::cout << headers << std::endl;
-#endif
 
     auto headers = functions_.GenerateHeaders();
     std::ofstream wf(headerPath.c_str(), std::ios::out | std::ios::binary | std::ios::app);

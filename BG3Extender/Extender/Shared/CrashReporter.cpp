@@ -19,7 +19,7 @@
 #if defined(DEBUG_CRASH_REPORTER)
 #define CRASHDBG(...) INFO(__VA_ARGS__)
 #else
-#define CRASHDBG(...) 
+#define CRASHDBG(...)
 #endif
 
 BEGIN_SE()
@@ -54,162 +54,10 @@ static const ExcludedSymbol ExcludedSymbols[] = {
     {&bg3se::OsirisWrappers::AssertWrapper, 0x120},
 };
 
-std::wstring GetExtenderDllDir()
-{
-    std::wstring dllPath;
-    dllPath.resize(1024);
-    DWORD length = GetModuleFileName(gCoreLibPlatformInterface.ThisModule, dllPath.data(), (DWORD)dllPath.size());
-    // Module not found
-    if (length == 0) return {};
-    dllPath.resize(length);
-
-    auto sep = dllPath.find_last_of('\\');
-    dllPath = dllPath.substr(0, sep);
-    dllPath += L"\\";
-    return dllPath;
-}
-
-class CrashReporterSymbolData
-{
-public:
-    struct SymbolData
-    {
-        // Address relative to binary
-        uint32_t RVA;
-        // Size of symbol
-        uint32_t Size;
-        // Address of name (null-terminated) in string table
-        uint32_t NameOffset;
-    };
-
-    void Load(std::wstring symbolFile)
-    {
-        auto path = GetExtenderDllDir() + symbolFile;
-        std::vector<uint8_t> symbols;
-
-        if (LoadFile(path, symbols)) {
-            symbols_ = symbols;
-        }
-    }
-
-    uint32_t NumSymbols() const
-    {
-        if (symbols_.empty()) return 0;
-        return *(uint32_t*)symbols_.data();
-    }
-
-    SymbolData* FindSymbol(uint32_t rva) const
-    {
-        if (symbols_.empty()) return nullptr;
-        
-        SymbolData* sym = (SymbolData *)(symbols_.data() + 4);
-        auto it = std::lower_bound(sym, sym + NumSymbols(), rva, [](SymbolData const& sym, uint32_t rva) {
-            return sym.RVA < rva;
-        });
-
-        if (it == sym + NumSymbols()) {
-            return nullptr;
-        }
-
-        if (rva >= it->RVA && rva < it->RVA + it->Size) {
-            return it;
-        }
-
-        if (it > sym && rva >= (it-1)->RVA && rva < (it - 1)->RVA + (it - 1)->Size) {
-            return (it - 1);
-        }
-
-        return nullptr;
-    }
-
-    char const* GetName(SymbolData* sym) const
-    {
-        return (char const*)(symbols_.data() + 4 + (sizeof(SymbolData) * NumSymbols()) + sym->NameOffset);
-    }
-
-private:
-    std::vector<uint8_t> symbols_;
-};
-
-#pragma pack(push, 1)
-// PE32+ header
-// see: https://docs.microsoft.com/en-us/windows/win32/debug/pe-format
-struct PeHeader
-{
-    uint32_t Magic;
-    uint16_t Machine;
-    uint16_t NumberOfSections;
-    uint32_t TimeDateStamp;
-    uint32_t PointerToSymbolTable;
-    uint32_t NumberOfSymbols;
-    uint16_t SizeOfOptionalHeader;
-    uint16_t Characteristics;
-    uint16_t OptionalMagic;
-    uint8_t  MajorLinkerVersion;
-    uint8_t  MinorLinkerVersion;
-    uint32_t SizeOfCode;
-    uint32_t SizeOfInitializedData;
-    uint32_t SizeOfUninitializedData;
-    uint32_t AddressOfEntryPoint;
-    uint32_t BaseOfCode;
-    uint64_t ImageBase;
-};
-#pragma pack(pop)
-
-class CrashDataWriter
-{
-public:
-    static constexpr uint32_t Version = 1;
-    static constexpr uint32_t Signature = 'CRSH';
-    static constexpr uint32_t TagHeader = 'VERS';
-    static constexpr uint32_t TagExtenderVersion = 'SVER';
-    static constexpr uint32_t TagGameVersion = 'GVER';
-    static constexpr uint32_t TagBuildDate = 'SDAT';
-    static constexpr uint32_t TagCertification = 'CERT';
-    static constexpr uint32_t TagReleaseChannel = 'CHAN';
-    static constexpr uint32_t TagBuildType = 'BLDT';
-    static constexpr uint32_t TagStackTrace = 'TRAC';
-    static constexpr uint32_t TagLuaStackTrace = 'LUAT';
-    static constexpr uint32_t TagLoadedModules = 'MODS';
-    static constexpr uint32_t TagErrorLog = 'ERRL';
-    static constexpr uint32_t TagServerState = 'SSTA';
-    static constexpr uint32_t TagClientState = 'CSTA';
-    static constexpr uint32_t TagSessionLength = 'SLEN';
-    static constexpr uint32_t TagMinidump = 'MDMP';
-
-    CrashDataWriter(std::wstring const& path)
-        : f_(path.c_str(), std::ios::out | std::ios::binary)
-    {}
-
-    bool CanWrite()
-    {
-        return f_.good();
-    }
-
-    void AddSection(uint32_t fourCC, std::string_view buf)
-    {
-        auto len = (uint32_t)buf.size();
-        f_.write((char*)&fourCC, sizeof(fourCC));
-        f_.write((char*)&len, sizeof(len));
-        f_.write(buf.data(), buf.size());
-    }
-
-    void AddHeader()
-    {
-        f_.write((char*)&Signature, sizeof(Signature));
-
-        uint32_t ver = Version;
-        AddSection(TagHeader, std::string_view((char*)&ver, sizeof(ver)));
-    }
-
-private:
-    std::ofstream f_;
-};
-
 class BacktraceDumper
 {
 public:
-    // Show at most 12 lines to avoid flooding the crash reporter dialog
+    // Show at most 12 lines to keep the crash message box readable
 #if !defined(DEBUG_CRASH_REPORTER)
     static constexpr unsigned MaxBacktraceLines = 12;
     static constexpr unsigned MaxLuaDisplayBacktraceLines = 12;
@@ -225,21 +73,12 @@ public:
 
     void Initialize()
     {
-        eocAppSymbols_.Load(L"BG3.symtab");
-        symbols_.Load(L"BG3ScriptExtender.symtab");
-
         MODULEINFO moduleInfo;
         auto hEoCApp = gExtender->GetLibraryManager().GetAppHandle();
         if (hEoCApp != NULL) {
             if (GetModuleInformation(GetCurrentProcess(), hEoCApp, &moduleInfo, sizeof(moduleInfo))) {
                 eocAppStart_ = (uint8_t*)moduleInfo.lpBaseOfDll;
-                eocAppEnd_ = eocAppStart_ + moduleInfo.SizeOfImage;
             }
-        }
-
-        if (GetModuleInformation(GetCurrentProcess(), gCoreLibPlatformInterface.ThisModule, &moduleInfo, sizeof(moduleInfo))) {
-            extenderStart_ = (uint8_t*)moduleInfo.lpBaseOfDll;
-            extenderEnd_ = extenderStart_ + moduleInfo.SizeOfImage;
         }
 
         moduleHandles_.reserve(0x100);
@@ -255,24 +94,6 @@ public:
     bool TryGetFunctionName(std::stringstream& ss, uint8_t* bt, bool isFirst)
     {
         char moduleName[0x100];
-
-        if (bt >= extenderStart_ && bt < extenderEnd_) {
-            auto symbolOffset = (uint32_t)((uint8_t*)bt - extenderStart_);
-            auto sym = symbols_.FindSymbol(symbolOffset);
-            if (sym) {
-                ss << symbols_.GetName(sym) << "+0x" << std::hex << std::setw(0) << (uint64_t)(symbolOffset - sym->RVA) << std::endl;
-                return true;
-            }
-        }
-
-        if (bt >= eocAppStart_ && bt < eocAppEnd_) {
-            auto symbolOffset = (uint32_t)((uint8_t*)bt - eocAppStart_);
-            auto sym = eocAppSymbols_.FindSymbol(symbolOffset);
-            if (sym) {
-                ss << eocAppSymbols_.GetName(sym) << "+0x" << std::hex << std::setw(0) << (uint64_t)(symbolOffset - sym->RVA) << std::endl;
-                return true;
-            }
-        }
 
         bool found{ false };
         for (auto i = 0; i < modules_.size(); i++) {
@@ -439,16 +260,13 @@ public:
     }
 
 private:
-    CrashReporterSymbolData eocAppSymbols_;
-    CrashReporterSymbolData symbols_;
     std::vector<HMODULE> moduleHandles_;
     std::vector<MODULEINFO> modules_;
     uint8_t* eocAppStart_{ nullptr };
-    uint8_t* eocAppEnd_{ nullptr };
-    uint8_t* extenderStart_{ nullptr };
-    uint8_t* extenderEnd_{ nullptr };
 };
 
+// Writes a minidump and a text report next to the extender's log after a crash in the extender.
+// Nothing is uploaded anywhere; the player is told where the files are.
 class CrashReporter
 {
 public:
@@ -462,6 +280,7 @@ public:
     static LPTOP_LEVEL_EXCEPTION_FILTER PrevExceptionFilter;
     static std::terminate_handler PrevTerminateHandler;
     static BacktraceDumper Dumper;
+    static std::wstring MiniDumpPath;
     static std::string Backtrace;
     static std::string LuaFullBacktrace;
     static std::string LuaDisplayBacktrace;
@@ -481,6 +300,11 @@ public:
     static void Initialize()
     {
         if (Initialized) return;
+
+        if (MiniDumpPath.empty()) {
+            MiniDumpPath = MakeMiniDumpPath();
+            DEBUG("Crash dumps are written to '%s'", ToStdUTF8(MiniDumpPath).c_str());
+        }
 
         gRegisteredTrampolines.insert(ResolveRealFunctionAddress(&CrashReporter::IsExtensionRelatedCrash));
         gRegisteredTrampolines.insert(ResolveRealFunctionAddress(&CrashReporter::OnUnhandledException));
@@ -513,19 +337,26 @@ public:
         CRASHDBG("Disabled crash reporting");
     }
 
-    static std::wstring GetMiniDumpPath()
+    // %LOCALAPPDATA%\BG3ScriptExtender\LastCrash.dmp, next to Extender.log; %TEMP% if that isn't available.
+    // Each crash replaces the previous dump, so they don't pile up.
+    static std::wstring MakeMiniDumpPath()
     {
+        wchar_t localAppData[MAX_PATH];
+        auto len = GetEnvironmentVariableW(L"LOCALAPPDATA", localAppData, MAX_PATH);
+        if (len > 0 && len < MAX_PATH) {
+            std::wstring dir = std::wstring(localAppData) + L"\\BG3ScriptExtender";
+            CreateDirectoryW(dir.c_str(), NULL);
+            return dir + L"\\LastCrash.dmp";
+        }
+
         std::wstring tempPath;
         DWORD tempPathLen = GetTempPathW(0, NULL);
         tempPath.resize(tempPathLen);
         GetTempPathW(tempPathLen, tempPath.data());
         tempPath.resize(tempPathLen - 1);
-
-        tempPath += L"\\OsiExtMiniDump.dmp";
-        CRASHDBG("Writing minidump to: %s", ToStdUTF8(tempPath).c_str());
-        return tempPath;
+        return tempPath + L"BG3SE-LastCrash.dmp";
     }
-    
+
     static BOOL WINAPI MinidumpFilter(PVOID CallbackParam, PMINIDUMP_CALLBACK_INPUT CallbackInput,
         PMINIDUMP_CALLBACK_OUTPUT CallbackOutput)
     {
@@ -536,7 +367,7 @@ public:
             return TRUE;
 
         case IncludeThreadCallback:
-            // We don't want to include information about the minidump writing 
+            // We don't want to include information about the minidump writing
             // thread, as that's not of interest to the caller
             if (CallbackInput->IncludeThread.ThreadId == GetCurrentThreadId()) {
                 return FALSE;
@@ -594,7 +425,7 @@ public:
     // noinline needed to ensure that the error handler stack is always 2 levels deep
     static __declspec(noinline) bool IsExtensionRelatedCrash(_EXCEPTION_POINTERS* exceptionInfo)
     {
-        if (exceptionInfo != nullptr 
+        if (exceptionInfo != nullptr
             && exceptionInfo->ExceptionRecord->ExceptionCode == 0xC00000FD
             && !gExtender->GetConfig().ForceCrashReporting) {
             // Osiris is riddled with various stack overflow issues, skip reporting those
@@ -663,43 +494,10 @@ public:
         return false;
     }
 
-    static void LaunchCrashReporter(std::wstring & miniDumpPath)
-    {
-        std::wstring crashReporterPath;
-        crashReporterPath.resize(1024);
-        DWORD length = GetModuleFileName(gCoreLibPlatformInterface.ThisModule, crashReporterPath.data(), (DWORD)crashReporterPath.size());
-        // Module not found
-        if (length == 0) return;
-        crashReporterPath.resize(length);
-
-        auto sep = crashReporterPath.find_last_of('\\');
-        crashReporterPath = crashReporterPath.substr(0, sep);
-        crashReporterPath += L"\\CrashReporter.exe";
-
-        STARTUPINFO si;
-        ZeroMemory(&si, sizeof(si));
-        si.cb = sizeof(si);
-
-        PROCESS_INFORMATION pi;
-        ZeroMemory(&pi, sizeof(pi));
-
-        auto cmdline = std::wstring(L"CrashReporter.exe ") + miniDumpPath;
-
-        CRASHDBG("Saved MiniDump to: %s", ToStdUTF8(miniDumpPath).c_str());
-        CRASHDBG("Launch crash reporter: %s", ToStdUTF8(crashReporterPath).c_str());
-        if (!CreateProcessW(crashReporterPath.c_str(), cmdline.data(), NULL, NULL, FALSE, 0,
-            NULL, NULL, &si, &pi)) {
-            return;
-        }
-
-        CloseHandle(pi.hProcess);
-        CloseHandle(pi.hThread);
-    }
-
     static void TryDumpLuaBacktraceInternal()
     {
         auto traces = Dumper.DumpLuaBacktrace();
-        LuaDisplayBacktrace = traces.first;
+        LuaDisplayBacktrace = traces.second;
         LuaFullBacktrace = traces.first;
     }
 
@@ -729,114 +527,93 @@ public:
         }
     }
 
-    static void CreateBacktraceFile(std::wstring const& dumpPath)
+    // Text report next to the dump: versions, native and Lua backtrace, load order and the
+    // warnings/errors logged before the crash.
+    static std::wstring CreateReportFile(std::wstring const& dumpPath, bool dumpWritten)
     {
-        auto bt = Backtrace;
-        if (!LuaDisplayBacktrace.empty()) {
-            bt += "\r\n\r\nLua Backtrace:\r\n";
-            bt += LuaDisplayBacktrace;
-        }
-
-        std::wstring btPath = dumpPath;
-        btPath += L".bt";
-
-        CRASHDBG("BT path: %s", ToStdUTF8(btPath).c_str());
-        CRASHDBG("BT contents:\r\n%s\r\n", Backtrace.c_str());
-
-        std::ofstream f(btPath.c_str(), std::ios::out | std::ios::binary);
-        if (f.good()) {
-            f.write(bt.data(), bt.size());
-            CRASHDBG("BT write OK.");
-        }
-    }
-
-    static void CreateCrashReportFile(std::wstring const& dumpPath)
-    {
-        CrashDataWriter writer(dumpPath + L".crpt");
-        writer.AddHeader();
-        writer.AddSection(CrashDataWriter::TagExtenderVersion, RES_DLL_VERSION_STRING);
+        std::string report = "Script Extender crash report\r\n\r\n";
+        report += "Extender version: " RES_DLL_VERSION_STRING " (" SE_BUILD_CHANNEL "), built on ";
+        report += BuildDate;
+        report += "\r\n";
 
         auto const& ver = gExtender->GetGameVersion();
-        std::string gameVer = std::to_string(ver.Major) + "."
+        report += "Game version: " + std::to_string(ver.Major) + "."
             + std::to_string(ver.Minor) + "."
             + std::to_string(ver.Revision) + "."
-            + std::to_string(ver.Build);
-        writer.AddSection(CrashDataWriter::TagGameVersion, gameVer);
-        writer.AddSection(CrashDataWriter::TagBuildDate, BuildDate);
-        writer.AddSection(CrashDataWriter::TagReleaseChannel, SE_BUILD_CHANNEL);
-
-#if !defined(NDEBUG)
-        writer.AddSection(CrashDataWriter::TagBuildType, "Debug");
-#elif defined(SE_IS_DEVELOPER_BUILD)
-        writer.AddSection(CrashDataWriter::TagBuildType, "Devel");
-#else
-        writer.AddSection(CrashDataWriter::TagBuildType, "Release");
-#endif
-
-#if defined(SE_CERTIFICATION_ID)
-        writer.AddSection(CrashDataWriter::TagCertification, SE_CERTIFICATION_ID);
-#endif
-        
-        Backtrace = Dumper.DumpBacktrace();
-        writer.AddSection(CrashDataWriter::TagStackTrace, Backtrace);
-        
-        if (TryDumpLuaBacktrace()) {
-            writer.AddSection(CrashDataWriter::TagLuaStackTrace, LuaFullBacktrace);
-        }
-
-        if (TryDumpModuleList()) {
-            writer.AddSection(CrashDataWriter::TagLoadedModules, ModuleList);
-        }
-
-        if (!ErrorLog.empty()) {
-            writer.AddSection(CrashDataWriter::TagErrorLog, ErrorLog);
-        }
-
-        auto clientState = GetStaticSymbols().GetClientState();
-        if (clientState) {
-            auto state = *clientState;
-            writer.AddSection(CrashDataWriter::TagClientState, std::string_view((char *)&state, sizeof(state)));
-        }
-
-        auto serverState = GetStaticSymbols().GetServerState();
-        if (serverState) {
-            auto state = *serverState;
-            writer.AddSection(CrashDataWriter::TagServerState, std::string_view((char *)&state, sizeof(state)));
-        }
+            + std::to_string(ver.Build) + "\r\n";
 
         auto startTime = gExtender->GetStartTime();
         if (startTime) {
-            auto runtime = GetTickCount64() - startTime;
-            writer.AddSection(CrashDataWriter::TagSessionLength, std::string_view((char*)&runtime, sizeof(runtime)));
+            report += "Session length: " + std::to_string((GetTickCount64() - startTime) / 1000) + " s\r\n";
         }
 
-        std::ifstream df(dumpPath.c_str(), std::ios::in | std::ios::binary);
-        if (df.good()) {
-            df.seekg(0, std::ios::end);
-            auto size = df.tellg();
-            df.seekg(0, std::ios::beg);
+        report += "Minidump: ";
+        report += dumpWritten ? ToStdUTF8(dumpPath) : "(could not be written)";
+        report += "\r\n\r\nBacktrace:\r\n";
+        report += Backtrace;
 
-            std::vector<char> dump;
-            dump.resize(size);
-            df.read(dump.data(), size);
-
-            writer.AddSection(CrashDataWriter::TagMinidump, std::string_view(dump.data(), dump.size()));
+        if (!LuaFullBacktrace.empty()) {
+            report += "\r\nLua backtrace:\r\n";
+            report += LuaFullBacktrace;
         }
+
+        if (!ModuleList.empty()) {
+            report += "\r\nLoaded mods:\r\n";
+            report += ModuleList;
+        }
+
+        if (!ErrorLog.empty()) {
+            report += "\r\nWarnings and errors before the crash:\r\n";
+            report += ErrorLog;
+        }
+
+        auto reportPath = dumpPath;
+        auto ext = reportPath.find_last_of(L'.');
+        if (ext != std::wstring::npos) {
+            reportPath.resize(ext);
+        }
+        reportPath += L".txt";
+
+        std::ofstream f(reportPath.c_str(), std::ios::out | std::ios::binary);
+        if (!f.good()) {
+            return {};
+        }
+
+        f.write(report.data(), report.size());
+        return reportPath;
+    }
+
+    static void ShowCrashMessage(std::wstring const& dumpPath, bool dumpWritten, std::wstring const& reportPath)
+    {
+        std::wstring msg = L"Baldur's Gate 3 crashed in the Script Extender.\r\n\r\n";
+        if (!reportPath.empty()) {
+            msg += L"Report: " + reportPath + L"\r\n";
+        }
+        if (dumpWritten) {
+            msg += L"Minidump: " + dumpPath + L"\r\n";
+        }
+
+        msg += L"\r\nBacktrace:\r\n" + FromUTF8(Backtrace);
+        if (!LuaDisplayBacktrace.empty()) {
+            msg += L"\r\nLua backtrace:\r\n" + FromUTF8(LuaDisplayBacktrace);
+        }
+
+        MessageBoxW(NULL, msg.c_str(), L"Script Extender crash", MB_OK | MB_ICONERROR | MB_SYSTEMMODAL | MB_SETFOREGROUND | MB_TOPMOST);
     }
 
     static DWORD WINAPI CrashReporterThread(LPVOID userData)
     {
         auto params = (CrashReporterThreadParams *)userData;
-        auto dumpPath = GetMiniDumpPath();
-        if (CreateMiniDump(params, dumpPath)) {
-            CreateCrashReportFile(dumpPath);
-            CreateBacktraceFile(dumpPath);
-            LaunchCrashReporter(dumpPath);
-        }
+        auto dumpPath = MiniDumpPath.empty() ? MakeMiniDumpPath() : MiniDumpPath;
+        bool dumpWritten = CreateMiniDump(params, dumpPath);
 
-#if defined(DEBUG_CRASH_REPORTER)
-        MessageBoxW(NULL, L"CrashReporterThread done", L"", MB_OK | MB_ICONERROR | MB_APPLMODAL);
-#endif
+        Backtrace = Dumper.DumpBacktrace();
+        TryDumpLuaBacktrace();
+        TryDumpModuleList();
+
+        auto reportPath = CreateReportFile(dumpPath, dumpWritten);
+        ShowCrashMessage(dumpPath, dumpWritten, reportPath);
+
         ExitProcess(1);
         return 0;
     }
@@ -847,7 +624,7 @@ public:
         params.ExceptionInfo = exceptionInfo;
         params.ThreadId = GetCurrentThreadId();
 
-        // Run crash reporter in a separate thread to ensure that
+        // Write the dump in a separate thread to ensure that
         // we succeed if the stack is corrupted
         CreateThread(NULL, 0, &CrashReporterThread, &params, 0, NULL);
 #if defined(DEBUG_CRASH_REPORTER)
@@ -893,6 +670,7 @@ bool CrashReporter::Initialized{ false };
 LPTOP_LEVEL_EXCEPTION_FILTER CrashReporter::PrevExceptionFilter{ nullptr };
 std::terminate_handler CrashReporter::PrevTerminateHandler{ nullptr };
 BacktraceDumper CrashReporter::Dumper;
+std::wstring CrashReporter::MiniDumpPath;
 std::string CrashReporter::Backtrace;
 std::string CrashReporter::LuaFullBacktrace;
 std::string CrashReporter::LuaDisplayBacktrace;
@@ -921,12 +699,6 @@ LONG HandleGuardedException(DWORD code, EXCEPTION_POINTERS* info)
     } else {
         return EXCEPTION_CONTINUE_SEARCH;
     }
-}
-
-void DumpCurrentStack()
-{
-    CrashReporter::Dumper.SnapshotThread();
-    DEBUG("%s\r\n", CrashReporter::Dumper.DumpBacktrace().c_str());
 }
 
 END_SE()

@@ -5,7 +5,7 @@
 #include <GameDefinitions/Symbols.h>
 #include <functional>
 #include <psapi.h>
-#include <Extender/Shared/tinyxml2.h>
+#include <CoreLib/tinyxml2.h>
 
 BEGIN_NS(ecs)
 
