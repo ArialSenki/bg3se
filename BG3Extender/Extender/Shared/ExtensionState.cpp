@@ -55,6 +55,8 @@ namespace bg3se
         }
 
         unsigned numConfigs{ 0 };
+        // One row per Script Extender mod; printed as a single table below
+        std::vector<std::tuple<STDString, int32_t, std::string>> modRows;
         for (auto const& mod : modManager->LoadOrderedModules) {
             auto dir = mod.Info.Directory;
             auto configFile = "Mods/" + dir + "/ScriptExtender/Config.json";
@@ -68,8 +70,7 @@ namespace bg3se
                         featureFlags << flag << " ";
                     }
 
-                    INFO("    '%s': SE v%d; flags: %s", mod.Info.Name.c_str(),
-                        config.MinimumVersion, featureFlags.str().c_str());
+                    modRows.push_back({ mod.Info.Name, (int32_t)config.MinimumVersion, featureFlags.str() });
 
                     if (config.MinimumVersion == 0) {
                         OsiError("Module '" << mod.Info.Name << ":");
@@ -101,6 +102,28 @@ namespace bg3se
                     modConfigs_.insert(std::make_pair(mod.Info.ModuleUUIDString.GetString(), config));
                 }
             }
+        }
+
+        // The list is the same in every load context; print it only when it changes
+        static std::string lastModListKey;
+        std::string modListKey;
+        for (auto const& row : modRows) {
+            modListKey += std::get<0>(row).c_str();
+            modListKey += '|';
+        }
+
+        if (modListKey != lastModListKey) {
+            lastModListKey = modListKey;
+            auto console = gCoreLibPlatformInterface.GlobalConsole;
+            char title[64];
+            sprintf_s(title, "Script Extender mods (%d)", (int)modRows.size());
+            console->Section(title);
+            INFO("  %-48s %-5s %s", "Mod", "SE", "Features");
+            for (auto const& row : modRows) {
+                INFO("  %-48s v%-4d %s", std::get<0>(row).c_str(), std::get<1>(row), std::get<2>(row).c_str());
+            }
+        } else if (!modRows.empty()) {
+            DEBUG("Same %d Script Extender mods as before", (int)modRows.size());
         }
 
         if (numConfigs > 0) {
@@ -535,6 +558,19 @@ namespace bg3se
         }
 
         lua::Restriction restriction(*lua, lua::State::RestrictAll);
+
+        auto console = gCoreLibPlatformInterface.GlobalConsole;
+        bool isClient = gExtender->GetClient().IsInContext();
+        bool isGameContext = (context_ == ExtensionStateContext::Game);
+        if (isGameContext) {
+            console->Section(isClient ? "Mod scripts (client)" : "Mod scripts (server)");
+        }
+
+        auto errorsBefore = console->ErrorCount();
+        auto warningsBefore = console->WarningCount();
+        PerfTimer totalTimer;
+        std::vector<std::pair<STDString, long long>> scriptTimes;
+
         for (auto const& mod : modManager->LoadOrderedModules) {
             auto configIt = modConfigs_.find(mod.Info.ModuleUUIDString);
             if (configIt != modConfigs_.end()) {
@@ -547,7 +583,9 @@ namespace bg3se
                     }
 
                     if (context_ == ExtensionStateContext::Game) {
+                        PerfTimer modTimer;
                         LuaLoadGameBootstrap(config, mod);
+                        scriptTimes.push_back({ mod.Info.Name, modTimer.time() });
                     } else if (context_ == ExtensionStateContext::Load) {
                         LuaLoadPreinitBootstrap(config, mod);
                     } else {
@@ -558,6 +596,28 @@ namespace bg3se
         }
 
         lua->FinishStartup();
+
+        if (isGameContext && !scriptTimes.empty()) {
+            std::sort(scriptTimes.begin(), scriptTimes.end(), [](auto const& a, auto const& b) { return a.second > b.second; });
+            console->Section(isClient ? "Load summary (client)" : "Load summary (server)");
+            INFO("  Scripts loaded: %d mods in %.2f s", (int)scriptTimes.size(), totalTimer.time() / 1000000.0);
+            std::string slowest;
+            for (size_t i = 0; i < scriptTimes.size() && i < 3; i++) {
+                char item[160];
+                sprintf_s(item, "%s%s (%.2f s)", i > 0 ? ", " : "", scriptTimes[i].first.c_str(), scriptTimes[i].second / 1000000.0);
+                slowest += item;
+            }
+            INFO("  Slowest: %s", slowest.c_str());
+            auto errors = console->ErrorCount() - errorsBefore;
+            auto warnings = console->WarningCount() - warningsBefore;
+            if (errors > 0) {
+                ERR("  Errors while loading scripts: %d (see above)", (int)errors);
+            } else {
+                INFO("  Errors while loading scripts: 0");
+            }
+            INFO("  Warnings while loading scripts: %d; since game start: %d errors, %d warnings, %.1f s",
+                (int)warnings, (int)console->ErrorCount(), (int)console->WarningCount(), console->SecondsSinceStart());
+        }
     }
 
     void ExtensionStateBase::LuaLoadGameBootstrap(ExtensionModConfig const& config, Module const& mod)

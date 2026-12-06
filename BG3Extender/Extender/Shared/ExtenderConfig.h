@@ -33,6 +33,8 @@ struct ExtenderConfig
     bool EnableLogging{ false };
     bool LogCompile{ false };
     bool LogRuntime{ false };
+    // Keep a copy of the console output in %LOCALAPPDATA%\BG3ScriptExtender\Extender.log
+    bool ConsoleLogFile{ true };
     bool SendCrashReports{ true };
     bool ForceCrashReporting{ false };
     bool EnableAchievements{ true };

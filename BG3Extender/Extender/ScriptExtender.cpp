@@ -41,6 +41,7 @@ ScriptExtender::ScriptExtender()
     imgui_(client_.GetSDL())
 {
     gCoreLibPlatformInterface.GlobalConsole = new DebugConsole();
+    gCoreLibPlatformInterface.GlobalConsole->SetPrettyOutput(true);
 }
 
 void ScriptExtender::WarnIfOffline()

@@ -17,6 +17,7 @@ void ApplyConfig(ExtenderConfig& config, Document& root)
     ConfigGet(root, "LogCompile", config.LogCompile);
     ConfigGet(root, "LogFailedCompile", config.LogFailedCompile);
     ConfigGet(root, "LogRuntime", config.LogRuntime);
+    ConfigGet(root, "ConsoleLogFile", config.ConsoleLogFile);
     ConfigGet(root, "ExtendStory", config.ExtendStory);
     ConfigGet(root, "SendCrashReports", config.SendCrashReports);
     ConfigGet(root, "ForceCrashReporting", config.ForceCrashReporting);

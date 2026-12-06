@@ -40,26 +40,86 @@ void Console::SetColor(DebugMessageType type)
     SetConsoleTextAttribute(hConsole, wAttributes);
 }
 
+double Console::SecondsSinceStart() const
+{
+    return std::chrono::duration<double>(std::chrono::steady_clock::now() - startTime_).count();
+}
+
+void Console::SetPrettyOutput(bool enabled)
+{
+    prettyOutput_ = enabled;
+}
+
 void Console::LocalPrint(DebugMessageType type, char const* msg)
 {
+    char stamp[32]{ 0 };
+    if (prettyOutput_ && msg[0] != 0) {
+        sprintf_s(stamp, "[+%7.2fs] ", SecondsSinceStart());
+    }
+
+    // Length of a leading "[Mod Name]" tag, if any
+    size_t tagLen = 0;
+    if (prettyOutput_ && msg[0] == '[') {
+        auto end = strchr(msg, ']');
+        if (end != nullptr && end - msg < 80) {
+            tagLen = end - msg + 1;
+        }
+    }
+
     if (enabled_ && (!inputEnabled_ || !silence_)) {
-        SetColor(type);
         OutputDebugStringA(msg);
         OutputDebugStringA("\r\n");
-        std::cout << msg << std::endl;
+
+        HANDLE hConsole = GetStdHandle(STD_OUTPUT_HANDLE);
+        if (prettyOutput_) {
+            SetConsoleTextAttribute(hConsole, FOREGROUND_INTENSITY);
+            std::cout << stamp;
+            std::cout.flush();
+        }
+
+        if (tagLen > 0) {
+            SetConsoleTextAttribute(hConsole, FOREGROUND_GREEN | FOREGROUND_BLUE | FOREGROUND_INTENSITY);
+            std::cout.write(msg, tagLen);
+            std::cout.flush();
+        }
+
+        SetColor(type);
+        std::cout << (msg + tagLen) << std::endl;
         std::cout.flush();
         SetColor(DebugMessageType::Debug);
     }
 
     if (logToFile_) {
+        if (prettyOutput_) {
+            logFile_.write(stamp, strlen(stamp));
+        }
         logFile_.write(msg, strlen(msg));
         logFile_.write("\r\n", 2);
         logFile_.flush();
     }
 }
 
+void Console::Section(char const* title)
+{
+    std::string line = "==== ";
+    line += title;
+    line += " ";
+    if (line.size() < 70) {
+        line.append(70 - line.size(), '=');
+    }
+
+    LocalPrint(DebugMessageType::Info, "");
+    LocalPrint(DebugMessageType::Osiris, line.c_str());
+}
+
 void Console::Print(DebugMessageType type, char const* msg)
 {
+    if (type == DebugMessageType::Error) {
+        errors_++;
+    } else if (type == DebugMessageType::Warning) {
+        warnings_++;
+    }
+
     LocalPrint(type, msg);
 
     if (logCallback_) {

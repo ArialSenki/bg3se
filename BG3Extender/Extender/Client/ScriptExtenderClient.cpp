@@ -228,6 +228,7 @@ void ScriptExtender::OnGameStateChanged(GameState fromState, GameState toState)
 
     case GameState::Menu:
     {
+        gCoreLibPlatformInterface.GlobalConsole->Section("Main menu");
         auto error = gExtender->GetUpdaterAPI().GetDisplayError();
         if (error) {
             gExtender->GetLibraryManager().ShowStartupError(STDString(*error), false, false);
@@ -246,6 +247,7 @@ void ScriptExtender::OnGameStateChanged(GameState fromState, GameState toState)
         break;
 
     case GameState::LoadSession:
+        gCoreLibPlatformInterface.GlobalConsole->Section("Loading save");
         INFO("ecl::ScriptExtender::OnClientGameStateChanged(): Loading game session");
         LoadExtensionState(ExtensionStateContext::Game);
         network_.ExtendNetworking();

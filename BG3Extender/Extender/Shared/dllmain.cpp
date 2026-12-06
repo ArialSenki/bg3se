@@ -51,6 +51,20 @@ void SetupScriptExtender(HMODULE hModule)
         gCoreLibPlatformInterface.GlobalConsole->Create();
     }
 
+    // Copy of the console output next to the updater's log, readable by mod managers.
+    // The previous start is kept as Extender.prev.log.
+    wchar_t localAppData[MAX_PATH];
+    if (config.ConsoleLogFile && GetEnvironmentVariableW(L"LOCALAPPDATA", localAppData, MAX_PATH) > 0) {
+        std::wstring logDir = std::wstring(localAppData) + L"\\BG3ScriptExtender";
+        CreateDirectoryW(logDir.c_str(), NULL);
+        auto logPath = logDir + L"\\Extender.log";
+        auto prevPath = logDir + L"\\Extender.prev.log";
+        MoveFileExW(logPath.c_str(), prevPath.c_str(), MOVEFILE_REPLACE_EXISTING);
+        gCoreLibPlatformInterface.GlobalConsole->OpenLogFile(logPath);
+    }
+
+    gCoreLibPlatformInterface.GlobalConsole->Section("Startup");
+
     if (config.DebugFlags == 0) {
         // Disabled: DF_FunctionList, DF_NodeList ,DF_LogSuccessfulFacts, DF_LogFailedFacts, DB_LogFactFailures, DF_DumpDatabases, DF_DebugFacts, DF_LogRuleFailures
         config.DebugFlags = DF_DebugTrace | DF_SuppressInitLog;
