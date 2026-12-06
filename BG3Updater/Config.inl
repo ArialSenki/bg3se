@@ -38,6 +38,10 @@ void ApplyConfig(UpdaterConfig& config, Document& root)
 #endif
     ConfigGet(root, "IPv4Only", config.IPv4Only);
     ConfigGet(root, "DisableUpdates", config.DisableUpdates);
+    ConfigGet(root, "BackgroundUpdate", config.BackgroundUpdate);
+    // Load BG3ScriptExtender.dll from the folder of DWrite.dll (e.g. a mod manager's mod folder)
+    // instead of the update cache. Same as DebugLoadSE, under a name meant for users.
+    ConfigGet(root, "LoadLocalExtender", config.DebugLoadSE);
 }
 
 void LoadConfigFile(std::wstring const& configPath, UpdaterConfig& config)

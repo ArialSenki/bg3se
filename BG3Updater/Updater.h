@@ -107,6 +107,7 @@ public:
 
     void Initialize(std::string_view exeDirOverride);
     void Run();
+    bool TryRunWithBackgroundUpdate();
     void LoadCaches();
     void FetchUpdates();
     bool LoadExtender();

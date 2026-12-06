@@ -22,6 +22,9 @@ struct UpdaterConfig
     bool ValidateSignature{ true };
     bool IPv4Only{ false };
     bool DisableUpdates{ false };
+    // Load the local version right away and check for updates in the background
+    // (a newer version is used from the next start). False: check before loading, like upstream.
+    bool BackgroundUpdate{ true };
 };
 
 void LoadConfigFile(std::wstring const& configPath, UpdaterConfig& config);

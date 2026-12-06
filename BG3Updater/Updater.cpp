@@ -321,8 +321,64 @@ bool ScriptExtenderUpdater::LoadExtender()
     }
 }
 
+bool ScriptExtenderUpdater::TryRunWithBackgroundUpdate()
+{
+    if (!config_.BackgroundUpdate || config_.DisableUpdates || config_.DebugLoadSE) {
+        return false;
+    }
+
+    // Load the version we already have (cache or embedded package) right away and let the
+    // game continue; a newer version found online is downloaded to the cache for the next start.
+    LoadCaches();
+    UpdateFromEmbeddedCache();
+    auto resource = cache_->FindLoadableResource(UPDATER_RESOURCE_NAME, gameVersion_);
+    if (!resource) {
+        DEBUG("No local extender version for this game version; checking for updates before loading");
+        return false;
+    }
+
+    launchDllPath_ = resource->GetAppDllPath();
+    launchVersion_ = resource->GetVersion();
+    launchNotice_ = resource->GetVersion().Notice;
+    updateResult_ = OperationSuccessful{};
+    UpdateErrorText();
+
+    if (ui_) {
+        ui_->Hide();
+    }
+
+    INFO("Loading local extender v%s without waiting for the update check", launchVersion_->Version.ToString().c_str());
+    LoadExtender();
+    completed_ = true;
+
+    if (showError_ && (criticalError_ || !(apiCapabilities_ & CapErrorReporting))) {
+        gGameHelpers->ShowError(errorMessage_.c_str(), !criticalError_);
+    }
+
+    RequestClientSuspend(false);
+
+    auto result = TryToUpdate();
+    fetcher_.Cleanup();
+    if (result) {
+        auto latest = cache_->FindLoadableResource(UPDATER_RESOURCE_NAME, gameVersion_);
+        if (latest && latest->GetVersion().Digest != launchVersion_->Digest) {
+            INFO("Downloaded extender v%s; it will be used from the next start", latest->GetVersion().Version.ToString().c_str());
+        } else {
+            INFO("Background update check: already up to date");
+        }
+    } else {
+        WARN("Background update check failed: %s", result.error().Message.c_str());
+    }
+
+    return true;
+}
+
 void ScriptExtenderUpdater::Run()
 {
+    if (TryRunWithBackgroundUpdate()) {
+        return;
+    }
+
     FetchUpdates();
     if (ui_) {
         ui_->Hide();
