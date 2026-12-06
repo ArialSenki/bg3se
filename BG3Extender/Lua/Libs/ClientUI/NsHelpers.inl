@@ -715,7 +715,9 @@ void* RequireNoesisMapping(lua_State* L, void* address, char const* symbol)
 Point InvokeVisualPointConversion(Visual const* visual, Point const& point, void* address)
 {
     auto proc = static_cast<Visual__PointConversionProc*>(address);
-    return proc(visual, point);
+    Point result{};
+    proc(visual, &result, point);
+    return result;
 }
 
 Point VisualHelpers::PointFromScreen(lua_State* L, Visual const* o, Point const& point)

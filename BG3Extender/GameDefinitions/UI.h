@@ -33,7 +33,8 @@ struct GridLengthHelper
 };
 
 using LoadXamlProc = Ptr<BaseComponent>* (Ptr<BaseComponent>& ret, char const* path);
-using Visual__PointConversionProc = Point (Visual const*, Point const& point);
+// Member functions: this in rcx, the returned Point through a buffer in rdx, the point in r8.
+using Visual__PointConversionProc = Point* (Visual const* self, Point* result, Point const& point);
 using Visual__TreeHelperHitTestProc = HitTestResult (Visual* visual, Point const& point);
 
 struct SymbolManagerInternals
