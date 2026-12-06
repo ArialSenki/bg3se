@@ -6,6 +6,10 @@ local _GenerateIdeHelpers = nil
 Ext.Types.GenerateIdeHelpers = function (outputPath, opts)
     if _GenerateIdeHelpers == nil then
         _GenerateIdeHelpers = Ext.Utils.Include(nil, "builtin://Libs/IdeHelpersGenerator.lua")
+        if type(_GenerateIdeHelpers) ~= "function" then
+            _GenerateIdeHelpers = nil
+            error("The IDE helpers generator failed to load (see the errors above)")
+        end
     end
     return _GenerateIdeHelpers(outputPath, opts)
 end
