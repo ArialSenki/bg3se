@@ -113,7 +113,7 @@ namespace bg3se
     {
         if (gExtender->GetConfig().EnableAchievements && !WasPatchApplied("ls::ModuleSettings::IsModded")) {
             if (ApplyCodePatch("ls::ModuleSettings::IsModded") && ApplyCodePatch("esv::SavegameManager::ThrowError")) {
-                DEBUG("Modded achievements enabled.");
+                INFO("Modded achievements enabled.");
             } else {
                 ERR("Couldn't enable modded achievements (symbol not mapped)");
             }

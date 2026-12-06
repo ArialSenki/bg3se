@@ -52,6 +52,8 @@ void Console::SetPrettyOutput(bool enabled)
 
 void Console::LocalPrint(DebugMessageType type, char const* msg)
 {
+    if (type == DebugMessageType::Debug && !debugOutput_) return;
+
     char stamp[32]{ 0 };
     if (prettyOutput_ && msg[0] != 0) {
         sprintf_s(stamp, "[+%7.2fs] ", SecondsSinceStart());

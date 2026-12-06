@@ -192,7 +192,7 @@ void OsirisExtender::OnAfterOsirisLoad(void * Osiris, void * Buf, int retval)
     std::lock_guard _(storyLoadLock_);
 
     storyLoaded_ = true; 
-    DEBUG("ScriptExtender::OnAfterOsirisLoad: %d nodes", (*wrappers_.Globals.Nodes)->Db.Size);
+    INFO("Osiris story loaded: %d nodes", (*wrappers_.Globals.Nodes)->Db.Size);
 
     if (gExtender->GetServer().HasExtensionState()) {
         gExtender->GetServer().GetExtensionState().StoryLoaded();

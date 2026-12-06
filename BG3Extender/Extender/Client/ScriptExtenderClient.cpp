@@ -187,7 +187,7 @@ void ScriptExtender::OnGameStateChanged(GameState fromState, GameState toState)
 
     switch (fromState) {
     case GameState::LoadModule:
-        INFO("ecl::ScriptExtender::OnGameStateChanged(): Loaded module");
+        DEBUG("ecl::ScriptExtender::OnGameStateChanged(): Loaded module");
         gExtender->GetVirtualTextureHelpers().Load();
         ShowVersionNumber();
         LoadExtensionState(ExtensionStateContext::Game);
@@ -221,7 +221,7 @@ void ScriptExtender::OnGameStateChanged(GameState fromState, GameState toState)
         break;
 
     case GameState::UnloadSession:
-        INFO("ecl::ScriptExtender::OnGameStateChanged(): Unloading session");
+        DEBUG("ecl::ScriptExtender::OnGameStateChanged(): Unloading session");
         entityHelpers_.OnDestroy();
         ResetExtensionState();
         break;
@@ -248,7 +248,7 @@ void ScriptExtender::OnGameStateChanged(GameState fromState, GameState toState)
 
     case GameState::LoadSession:
         gCoreLibPlatformInterface.GlobalConsole->Section("Loading session");
-        INFO("ecl::ScriptExtender::OnClientGameStateChanged(): Loading game session");
+        DEBUG("ecl::ScriptExtender::OnClientGameStateChanged(): Loading game session");
         LoadExtensionState(ExtensionStateContext::Game);
         network_.ExtendNetworking();
         entityHelpers_.OnInit();
@@ -423,7 +423,7 @@ void ScriptExtender::LoadExtensionState(ExtensionStateContext ctx)
     extensionState_->LoadConfigs();
 
     if (!gExtender->GetLibraryManager().CriticalInitializationFailed()) {
-        OsiMsg("Initializing client with target context " << ContextToString(ctx));
+        DEBUG("Initializing client with target context %s", ContextToString(ctx));
         gExtender->GetLibraryManager().ApplyCodePatches();
         //networkManager_.ExtendNetworkingClient();
         extensionState_->RequestLuaReset(ctx, true);

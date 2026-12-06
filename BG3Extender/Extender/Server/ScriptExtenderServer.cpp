@@ -113,7 +113,7 @@ void ScriptExtender::OnGameStateChanged(GameState fromState, GameState toState)
 
     switch (fromState) {
     case GameState::LoadModule:
-        INFO("esv::ScriptExtender::OnGameStateChanged(): Loaded module");
+        DEBUG("esv::ScriptExtender::OnGameStateChanged(): Loaded module");
         LoadExtensionState(ExtensionStateContext::Game);
         break;
 
@@ -135,7 +135,7 @@ void ScriptExtender::OnGameStateChanged(GameState fromState, GameState toState)
         break;
 
     case GameState::UnloadSession:
-        INFO("esv::ScriptExtender::OnGameStateChanged(): Unloading session");
+        DEBUG("esv::ScriptExtender::OnGameStateChanged(): Unloading session");
         entityHelpers_.OnDestroy();
         ResetExtensionState();
         break;
@@ -145,7 +145,7 @@ void ScriptExtender::OnGameStateChanged(GameState fromState, GameState toState)
         break;
 
     case GameState::LoadSession:
-        INFO("esv::ScriptExtender::OnGameStateChanged(): Loading game session");
+        DEBUG("esv::ScriptExtender::OnGameStateChanged(): Loading game session");
         entityHelpers_.OnInit();
         LoadExtensionState(ExtensionStateContext::Game);
         network_.ExtendNetworking();
@@ -261,7 +261,7 @@ void ScriptExtender::LoadExtensionState(ExtensionStateContext ctx)
     extensionState_->LoadConfigs();
 
     if (!gExtender->GetLibraryManager().CriticalInitializationFailed()) {
-        OsiMsg("Initializing server with target context " << ContextToString(ctx));
+        DEBUG("Initializing server with target context %s", ContextToString(ctx));
         gExtender->GetLibraryManager().ApplyCodePatches();
         network_.ExtendNetworking();
         osiris_.GetCustomFunctionManager().ClearDynamicEntries();

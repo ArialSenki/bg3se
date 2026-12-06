@@ -42,6 +42,8 @@ struct ExtenderConfig
     bool LocalMessagePassing{ true };
     bool Optick{ false };
     bool MergeVirtualTextures{ false };
+    // Write the extender's internal trace (Debug-level lines) to the console and Extender.log
+    bool VerboseLog{ false };
 
 #if defined(OSI_EXTENSION_BUILD)
 #if defined(_DEBUG)

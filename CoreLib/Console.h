@@ -38,6 +38,8 @@ public:
     // Readable layout: a "[+12.34s]" time since start on every line, and a "[Mod Name]"
     // prefix at the start of a message shown in its own color.
     void SetPrettyOutput(bool enabled);
+    // Debug-level lines (internal trace) are dropped unless enabled (VerboseLog / DeveloperMode).
+    inline void SetDebugOutput(bool enabled) { debugOutput_ = enabled; }
     // Prints a "==== Title ====" separator line (console and log file only).
     void Section(char const* title);
     inline uint32_t ErrorCount() const { return errors_.load(std::memory_order_relaxed); }
@@ -46,6 +48,7 @@ public:
 
 protected:
     bool prettyOutput_{ false };
+    bool debugOutput_{ true };
     std::atomic<uint32_t> errors_{ 0 };
     std::atomic<uint32_t> warnings_{ 0 };
     std::mutex printMutex_;

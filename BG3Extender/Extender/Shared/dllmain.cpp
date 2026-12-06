@@ -46,6 +46,8 @@ void SetupScriptExtender(HMODULE hModule)
         config.CreateConsole = true;
     }
 
+    gCoreLibPlatformInterface.GlobalConsole->SetDebugOutput(config.VerboseLog || config.DeveloperMode);
+
     DisableThreadLibraryCalls(hModule);
     if (config.CreateConsole) {
         gCoreLibPlatformInterface.GlobalConsole->Create();

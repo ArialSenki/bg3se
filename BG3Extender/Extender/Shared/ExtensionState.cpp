@@ -133,7 +133,7 @@ namespace bg3se
                 INFO("  %-48s v%-4d %s", std::get<0>(row).c_str(), std::get<1>(row), std::get<2>(row).c_str());
             }
         } else if (!modRows.empty()) {
-            DEBUG("Same %d Script Extender mods as before", (int)modRows.size());
+            INFO("Same %d Script Extender mods as before", (int)modRows.size());
         }
 
         if (numConfigs > 0) {
@@ -497,7 +497,7 @@ namespace bg3se
         // Destroy previous instance first to make sure that no dangling
         // references are made to the old state while constructing the new
         ShutdownLuaState();
-        OsiMsg("LUA VM reset");
+        DEBUG("LUA VM reset");
         InitializeLuaState();
 
         if (LuaPendingStartup) {
@@ -614,7 +614,7 @@ namespace bg3se
             lua::push(L, mod.Info.ModuleUUIDString);
             lua_setglobal(L, "ModuleUUID");
 
-            OsiMsg("Loading bootstrap script: " << bootstrapPath);
+            DEBUG("Loading bootstrap script: %s", bootstrapPath.c_str());
             PerfTimer timer;
             lua->LoadBootstrap(bootstrapFileName, config.ModTable);
             auto took = timer.time();

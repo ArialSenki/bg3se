@@ -35,16 +35,16 @@ void DebugConsole::SubmitTaskAndWait(bool server, std::function<void()> task)
 
 void DebugConsole::PrintHelp()
 {
-    DEBUG("Anything typed in will be executed as Lua code except the following special commands:");
-    DEBUG("  server - Switch to server context");
-    DEBUG("  client - Switch to client context");
-    DEBUG("  reset client - Reset client Lua state");
-    DEBUG("  reset server - Reset server Lua state");
-    DEBUG("  reset - Reset client and server Lua states");
-    DEBUG("  silence <on|off> - Enable/disable silent mode (log output when in input mode)");
-    DEBUG("  clear - Clear the console");
-    DEBUG("  exit - Leave console mode");
-    DEBUG("  !<cmd> <arg1> ... <argN> - Trigger Lua \"ConsoleCommand\" event with arguments cmd, arg1, ..., argN");
+    INFO("Anything typed in will be executed as Lua code except the following special commands:");
+    INFO("  server - Switch to server context");
+    INFO("  client - Switch to client context");
+    INFO("  reset client - Reset client Lua state");
+    INFO("  reset server - Reset server Lua state");
+    INFO("  reset - Reset client and server Lua states");
+    INFO("  silence <on|off> - Enable/disable silent mode (log output when in input mode)");
+    INFO("  clear - Clear the console");
+    INFO("  exit - Leave console mode");
+    INFO("  !<cmd> <arg1> ... <argN> - Trigger Lua \"ConsoleCommand\" event with arguments cmd, arg1, ..., argN");
 }
 
 void DebugConsole::ClearFromReset()
@@ -60,7 +60,7 @@ void DebugConsole::ResetLua()
 {
     ClearFromReset();
 
-    DEBUG("Resetting Lua states.");
+    INFO("Resetting Lua states.");
     SubmitTaskAndWait(true, []() {
         gExtender->GetServer().ResetLuaState();
     });
@@ -76,7 +76,7 @@ void DebugConsole::ResetLuaClient()
 {
     ClearFromReset();
 
-    DEBUG("Resetting client Lua state.");
+    INFO("Resetting client Lua state.");
     SubmitTaskAndWait(false, []() {
         if (!gExtender->GetServer().RequestResetClientLuaState()) {
             gExtender->GetClient().ResetLuaState();
@@ -88,7 +88,7 @@ void DebugConsole::ResetLuaServer()
 {
     ClearFromReset();
 
-    DEBUG("Resetting server Lua state.");
+    INFO("Resetting server Lua state.");
     SubmitTaskAndWait(true, []() {
         gExtender->GetServer().ResetLuaState();
     });
@@ -132,18 +132,18 @@ void DebugConsole::HandleCommand(std::string const& cmd)
 {
     if (cmd.empty()) {
     } else if (cmd == "server") {
-        DEBUG("Switching to server context.");
+        INFO("Switching to server context.");
         serverContext_ = true;
     } else if (cmd == "client") {
-        DEBUG("Switching to client context.");
+        INFO("Switching to client context.");
         serverContext_ = false;
 #if defined(_DEBUG)
     } else if (cmd == "debugbreak") {
         gCoreLibPlatformInterface.EnableDebugBreak = !gCoreLibPlatformInterface.EnableDebugBreak;
         if (gCoreLibPlatformInterface.EnableDebugBreak) {
-            DEBUG("Debug breaks ON");
+            INFO("Debug breaks ON");
         } else {
-            DEBUG("Debug breaks OFF");
+            INFO("Debug breaks OFF");
         }
 #endif
     } else if (cmd == "reset") {
@@ -153,10 +153,10 @@ void DebugConsole::HandleCommand(std::string const& cmd)
     } else if (cmd == "reset client") {
         ResetLuaClient();
     } else if (cmd == "silence on") {
-        DEBUG("Silent mode ON");
+        INFO("Silent mode ON");
         silence_ = true;
     } else if (cmd == "silence off") {
-        DEBUG("Silent mode OFF");
+        INFO("Silent mode OFF");
         silence_ = false;
     } else if (cmd == "clear") {
         Clear();
@@ -183,11 +183,11 @@ void DebugConsole::ConsoleThread()
             continue;
         }
 
-        DEBUG("Entering server Lua console.");
+        INFO("Entering server Lua console.");
 
         InputLoop();
 
-        DEBUG("Exiting console mode.");
+        INFO("Exiting console mode.");
     }
 }
 
@@ -271,13 +271,13 @@ void DebugConsole::Create()
     serverContext_ = !gExtender->GetConfig().DefaultToClientConsole;
 
     SetConsoleTitleW(L"BG3 Script Extender Debug Console");
-    DEBUG("******************************************************************************");
-    DEBUG("*                                                                            *");
-    DEBUG("*                     BG3 Script Extender Debug Console                      *");
-    DEBUG("*                                                                            *");
-    DEBUG("******************************************************************************");
-    DEBUG("");
-    DEBUG("BG3Ext v%d built on %s", CurrentVersion, BuildDate);
+    INFO("******************************************************************************");
+    INFO("*                                                                            *");
+    INFO("*                     BG3 Script Extender Debug Console                      *");
+    INFO("*                                                                            *");
+    INFO("******************************************************************************");
+    INFO("");
+    INFO("BG3Ext v%d built on %s", CurrentVersion, BuildDate);
 
     consoleThread_ = new std::thread(&DebugConsole::ConsoleThread, this);
 }

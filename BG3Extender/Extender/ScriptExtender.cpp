@@ -133,7 +133,7 @@ void ScriptExtender::Initialize()
 
     auto initEnd = std::chrono::high_resolution_clock::now();
     auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(initEnd - initStart).count();
-    DEBUG("Library startup took %lld ms", ms);
+    INFO("Library startup took %lld ms", ms);
 
     auto app = GetStaticSymbols().AppInstance;
     if (app && *app) {
@@ -593,7 +593,7 @@ void ScriptExtender::InitRuntimeLogging()
     auto path = MakeLogFilePath(L"Extender Runtime", L"log");
     INFO("LogRuntime is on: the console log continues in '%s'", ToStdUTF8(path).c_str());
     gCoreLibPlatformInterface.GlobalConsole->OpenLogFile(path);
-    DEBUG("Extender runtime log written to '%s'", ToStdUTF8(path).c_str());
+    INFO("Extender runtime log written to '%s'", ToStdUTF8(path).c_str());
 }
 
 void ScriptExtender::OnSDLEvent(SDL_Event* event)
