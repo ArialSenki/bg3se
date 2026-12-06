@@ -113,7 +113,12 @@ public:
             .poolSizeCount = 1,
             .pPoolSizes = &poolSize
         };
-        VK_CHECK(vkCreateDescriptorPool(device_, &createInfo, nullptr, &descriptorPool_));
+        // The pool and the sampler live as long as the device: a swapchain rebuild (resize,
+        // fullscreen toggle) calls this again, and texture descriptor sets allocated before it
+        // are still cached by image widgets and freed into this pool later (upstream issue 597).
+        if (descriptorPool_ == VK_NULL_HANDLE) {
+            VK_CHECK(vkCreateDescriptorPool(device_, &createInfo, nullptr, &descriptorPool_));
+        }
 
         VkSamplerCreateInfo samplerInfo
         {
@@ -126,7 +131,9 @@ public:
             .addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,
             .maxLod = VK_LOD_CLAMP_NONE,
         };
-        VK_CHECK(vkCreateSampler(device_, &samplerInfo, nullptr, &sampler_));
+        if (sampler_ == VK_NULL_HANDLE) {
+            VK_CHECK(vkCreateSampler(device_, &samplerInfo, nullptr, &sampler_));
+        }
 
         IMGUI_DEBUG("VK initialization: desc pool %p, sampler %p", descriptorPool_, sampler_);
 
@@ -272,12 +279,16 @@ public:
 
     void UnregisterTexture(TextureOpaqueHandle opaqueHandle) override
     {
+        // The render thread may be tearing the UI down (swapchain rebuild) at the same time.
+        std::lock_guard _(globalResourceLock_);
         if (!initialized_) return;
 
         auto imageView = static_cast<VkImageView>(opaqueHandle);
         auto desc = textureDescriptors_.get_or_default(imageView, 0);
         if (desc) {
-            ImGui_ImplVulkan_RemoveTexture(desc);
+            // Freed directly into our own pool: the ImGui backend may have been shut down
+            // and re-created since the set was allocated.
+            vkFreeDescriptorSets(device_, descriptorPool_, 1, &desc);
             textureDescriptors_.remove(imageView);
         }
 
@@ -286,6 +297,11 @@ public:
 
     std::optional<ImTextureID> BindTexture(TextureOpaqueHandle opaqueHandle) override
     {
+        std::lock_guard _(globalResourceLock_);
+        // Not ready (swapchain being rebuilt): no texture this frame; the caller retries later
+        // and keeps its binding.
+        if (!initialized_) return ImTextureID{};
+
         auto imageView = static_cast<VkImageView>(opaqueHandle);
         auto desc = textureDescriptors_.get_or_default(imageView, 0);
         if (!desc) {
@@ -452,11 +468,7 @@ private:
         DestroyUI();
         releaseSwapChain(swapchain_);
 
-        physicalDevice_ = VK_NULL_HANDLE;
-        device_ = VK_NULL_HANDLE;
-        queueFamily_ = 0;
-        renderQueue_ = VK_NULL_HANDLE;
-
+        // Destroyed while device_ still names the device (it was nulled first before).
         if (descriptorPool_ != VK_NULL_HANDLE) {
             vkDestroyDescriptorPool(device_, descriptorPool_, nullptr);
             descriptorPool_ = VK_NULL_HANDLE;
@@ -467,6 +479,11 @@ private:
             vkDestroySampler(device_, sampler_, nullptr);
             sampler_ = VK_NULL_HANDLE;
         }
+
+        physicalDevice_ = VK_NULL_HANDLE;
+        device_ = VK_NULL_HANDLE;
+        queueFamily_ = 0;
+        renderQueue_ = VK_NULL_HANDLE;
     }
 
     void vkCreatePipelineCacheHooked(
