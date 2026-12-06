@@ -50,6 +50,7 @@ public:
     void UpdateFromEmbeddedCache();
     inline bool IsCompleted() const;
     void InitConsole();
+    void InitLogFile();
     void InitUI();
     void SetStatusText(std::wstring const& status);
     void RequestCancelUpdate();

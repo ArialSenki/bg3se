@@ -410,8 +410,32 @@ bool ScriptExtenderUpdater::IsCompleted() const
     return completed_;
 }
 
+void ScriptExtenderUpdater::InitLogFile()
+{
+    // Keep a log of every start next to the cache (and the previous one), so failed
+    // updates and load errors can be checked without enabling the debug console.
+    auto const& cacheDir = config_.CachePath;
+    if (cacheDir.empty()) return;
+    if (!PathFileExistsW(cacheDir.c_str())) {
+        CreateDirectoryW(cacheDir.c_str(), NULL);
+    }
+
+    auto logPath = cacheDir + L"\\Updater.log";
+    auto prevPath = cacheDir + L"\\Updater.prev.log";
+    MoveFileExW(logPath.c_str(), prevPath.c_str(), MOVEFILE_REPLACE_EXISTING);
+    gCoreLibPlatformInterface.GlobalConsole->OpenLogFile(logPath);
+
+    SYSTEMTIME now;
+    GetLocalTime(&now);
+    INFO("Script Extender updater started %04d-%02d-%02d %02d:%02d:%02d, game version %d.%d.%d.%d, channel %s",
+        now.wYear, now.wMonth, now.wDay, now.wHour, now.wMinute, now.wSecond,
+        gameVersion_.Major, gameVersion_.Minor, gameVersion_.Revision, gameVersion_.Build,
+        config_.UpdateChannel.c_str());
+}
+
 void ScriptExtenderUpdater::InitConsole()
 {
+    InitLogFile();
     if (!config_.Debug) return;
 
     gCoreLibPlatformInterface.GlobalConsole->Create();
