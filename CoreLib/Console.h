@@ -51,7 +51,13 @@ protected:
     std::mutex printMutex_;
     uint64_t logSize_{ 0 };
 
-    void WriteLogLine(char const* stamp, char const* msg);
+    std::string lastMsg_;
+    DebugMessageType lastType_{ DebugMessageType::Debug };
+    uint32_t repeats_{ 0 };
+
+    void EmitLocked(DebugMessageType type, char const* stamp, char const* msg, size_t tagLen);
+    void FlushRepeatsLocked();
+    void WriteLogLine(DebugMessageType type, char const* stamp, char const* msg);
     std::chrono::steady_clock::time_point startTime_{ std::chrono::steady_clock::now() };
 
     bool created_{ false };

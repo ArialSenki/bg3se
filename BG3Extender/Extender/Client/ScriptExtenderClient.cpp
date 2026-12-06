@@ -247,7 +247,7 @@ void ScriptExtender::OnGameStateChanged(GameState fromState, GameState toState)
         break;
 
     case GameState::LoadSession:
-        gCoreLibPlatformInterface.GlobalConsole->Section("Loading save");
+        gCoreLibPlatformInterface.GlobalConsole->Section("Loading session");
         INFO("ecl::ScriptExtender::OnClientGameStateChanged(): Loading game session");
         LoadExtensionState(ExtensionStateContext::Game);
         network_.ExtendNetworking();

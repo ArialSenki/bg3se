@@ -69,6 +69,36 @@ void Console::LocalPrint(DebugMessageType type, char const* msg)
     // Client, server and game threads print at the same time
     std::lock_guard<std::mutex> lock(printMutex_);
 
+    // The same line again (a mod error firing every frame, say) is counted instead of printed;
+    // the count is shown once another line comes.
+    if (prettyOutput_) {
+        if (msg[0] != 0 && type == lastType_ && lastMsg_ == msg) {
+            repeats_++;
+            return;
+        }
+
+        FlushRepeatsLocked();
+        lastMsg_ = msg;
+        lastType_ = type;
+    }
+
+    EmitLocked(type, stamp, msg, tagLen);
+}
+
+void Console::FlushRepeatsLocked()
+{
+    if (repeats_ == 0) return;
+
+    char stamp[32];
+    sprintf_s(stamp, "[+%7.2fs] ", SecondsSinceStart());
+    char note[64];
+    sprintf_s(note, "  (previous line repeated %u more time%s)", repeats_, repeats_ == 1 ? "" : "s");
+    repeats_ = 0;
+    EmitLocked(DebugMessageType::Debug, stamp, note, 0);
+}
+
+void Console::EmitLocked(DebugMessageType type, char const* stamp, char const* msg, size_t tagLen)
+{
     if (enabled_ && (!inputEnabled_ || !silence_)) {
         OutputDebugStringA(msg);
         OutputDebugStringA("\r\n");
@@ -93,20 +123,26 @@ void Console::LocalPrint(DebugMessageType type, char const* msg)
     }
 
     if (logToFile_) {
-        WriteLogLine(stamp, msg);
+        WriteLogLine(type, stamp, msg);
     }
 }
 
-void Console::WriteLogLine(char const* stamp, char const* msg)
+void Console::WriteLogLine(DebugMessageType type, char const* stamp, char const* msg)
 {
     static constexpr uint64_t MaxLogSize = 64 * 1024 * 1024;
     if (logSize_ >= MaxLogSize) return;
 
     std::string line;
     auto msgLen = strlen(msg);
-    line.reserve(msgLen + 24);
+    line.reserve(msgLen + 32);
     if (prettyOutput_) {
         line += stamp;
+        // The console shows errors and warnings in color; the file marks them with a word
+        if (type == DebugMessageType::Error) {
+            line += "ERROR ";
+        } else if (type == DebugMessageType::Warning) {
+            line += "WARN  ";
+        }
     }
 
     // Mods color their own lines with VT sequences ("\x1b[...m"); they are noise in a file.
@@ -260,6 +296,7 @@ void Console::CloseLogFile()
     std::lock_guard<std::mutex> lock(printMutex_);
     if (!logToFile_) return;
 
+    FlushRepeatsLocked();
     logFile_.close();
     logToFile_ = false;
 }
