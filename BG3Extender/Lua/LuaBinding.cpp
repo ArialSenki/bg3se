@@ -576,7 +576,7 @@ std::optional<int> State::LoadScript(STDString const & script, STDString const &
     /* Load the file containing the script we are going to run */
     int status = luaL_loadbufferx(L, script.c_str(), script.size(), name.c_str(), "text");
     if (status != LUA_OK) {
-        LuaError("Failed to parse script: " << lua_tostring(L, -1));
+        LuaError("Failed to parse script: " << bg3se::lua::ErrorString(L));
         lua_pop(L, 1);  /* pop error message from the stack */
         return {};
     }
@@ -593,7 +593,7 @@ std::optional<int> State::LoadScript(STDString const & script, STDString const &
     ProfilerStackGuard _p(this);
     status = CallWithTraceback(L, 0, LUA_MULTRET);
     if (status != LUA_OK) {
-        LuaError("Failed to execute script: " << lua_tostring(L, -1));
+        LuaError("Failed to execute script: " << bg3se::lua::ErrorString(L));
         lua_pop(L, 1); // pop error message from the stack
         return {};
     }
@@ -635,6 +635,8 @@ void State::OnLevelLoading()
 {
     variableManager_.Invalidate();
     modVariableManager_.Invalidate();
+    // Path requests belong to the previous level's grid; their callbacks can't fire anymore
+    pathfinding_.Clear();
 }
 
 void State::OnResetCompleted()
@@ -732,7 +734,7 @@ EventResult State::DispatchEvent(EventBase& evt, char const* eventName, bool can
     } catch (Exception&) {
         auto stackRemaining = lua_gettop(L) - stackSize;
         if (stackRemaining > 0) {
-            LuaError("Failed to dispatch event '" << eventName << "': " << lua_tostring(L, -1));
+            LuaError("Failed to dispatch event '" << eventName << "': " << bg3se::lua::ErrorString(L));
             lua_pop(L, stackRemaining);
         }
         else {
