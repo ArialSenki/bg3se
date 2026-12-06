@@ -8,6 +8,7 @@
 #include <resource.h>
 
 #include <vector>
+#include <mutex>
 #include <string>
 #include <iostream>
 #include <fstream>
@@ -286,11 +287,14 @@ public:
     static std::string LuaDisplayBacktrace;
     static std::string ModuleList;
     static std::string ErrorLog;
+    // The client and server threads log warnings and errors at the same time
+    static std::mutex ErrorLogLock;
 
     static void OnLogMessage(DebugMessageType type, char const* msg)
     {
         if (!Initialized) return;
         if (type != DebugMessageType::Warning && type != DebugMessageType::Error) return;
+        std::lock_guard lock(ErrorLogLock);
         if (ErrorLog.size() > 0x10000) return;
 
         ErrorLog += msg;
@@ -303,7 +307,7 @@ public:
 
         if (MiniDumpPath.empty()) {
             MiniDumpPath = MakeMiniDumpPath();
-            DEBUG("Crash dumps are written to '%s'", ToStdUTF8(MiniDumpPath).c_str());
+            INFO("Crash dumps are written to '%s'", ToStdUTF8(MiniDumpPath).c_str());
         }
 
         gRegisteredTrampolines.insert(ResolveRealFunctionAddress(&CrashReporter::IsExtensionRelatedCrash));
@@ -562,9 +566,13 @@ public:
             report += ModuleList;
         }
 
-        if (!ErrorLog.empty()) {
-            report += "\r\nWarnings and errors before the crash:\r\n";
-            report += ErrorLog;
+        {
+            // try_lock: the crashing thread may be the one holding it
+            std::unique_lock lock(ErrorLogLock, std::try_to_lock);
+            if (lock.owns_lock() && !ErrorLog.empty()) {
+                report += "\r\nWarnings and errors before the crash:\r\n";
+                report += ErrorLog;
+            }
         }
 
         auto reportPath = dumpPath;
@@ -676,6 +684,7 @@ std::string CrashReporter::LuaFullBacktrace;
 std::string CrashReporter::LuaDisplayBacktrace;
 std::string CrashReporter::ModuleList;
 std::string CrashReporter::ErrorLog;
+std::mutex CrashReporter::ErrorLogLock;
 
 void InitCrashReporting()
 {
