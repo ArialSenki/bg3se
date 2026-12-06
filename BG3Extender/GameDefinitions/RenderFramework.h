@@ -275,14 +275,14 @@ struct AtmosphericFogKey
     FixedString field_0;
     int32_t field_4;
 
-    inline constexpr bool operator == (AtmosphericFogKey const& o) const
+    inline bool operator == (AtmosphericFogKey const& o) const
     {
         return field_0 == o.field_0
             && field_4 == o.field_4;
     }
 };
 
-inline constexpr uint64_t Hash(AtmosphericFogKey const& v)
+inline uint64_t Hash(AtmosphericFogKey const& v)
 {
     return Hash(v.field_0) | ((uint64_t)v.field_4 << 32);
 }
