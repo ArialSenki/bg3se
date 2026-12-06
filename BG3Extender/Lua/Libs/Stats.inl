@@ -103,6 +103,9 @@ Array<FixedString> GetStats(std::optional<FixedString> statType)
         return {};
     }
 
+    static FixedString const sSpellSet{ "SpellSet" };
+    static FixedString const sEquipmentSet{ "EquipmentSet" };
+
     Array<FixedString> names;
     if (!statType) {
         names = FetchStatEntries(stats, FixedString{});
@@ -110,6 +113,16 @@ Array<FixedString> GetStats(std::optional<FixedString> statType)
         names = FetchTreasureTableEntries(stats);
     } else if (*statType == GFS.strTreasureCategory) {
         names = FetchTreasureCategoryEntries(stats);
+    } else if (*statType == sSpellSet && stats->SpellSetManager) {
+        // Spell and equipment sets aren't modifier lists; they have their own managers
+        // (upstream issue 563)
+        for (auto spellSet : stats->SpellSetManager->Values) {
+            names.push_back(spellSet->Name);
+        }
+    } else if (*statType == sEquipmentSet && stats->EquipmentSetManager) {
+        for (auto equipmentSet : stats->EquipmentSetManager->Values) {
+            names.push_back(equipmentSet->Name);
+        }
     } else {
         names = FetchStatEntries(stats, *statType);
     }
