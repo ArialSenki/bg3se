@@ -93,7 +93,19 @@ void Console::LocalPrint(DebugMessageType type, char const* msg)
         if (prettyOutput_) {
             logFile_.write(stamp, strlen(stamp));
         }
-        logFile_.write(msg, strlen(msg));
+        // Mods color their own lines with VT sequences ("\x1b[...m"); they are noise in a file.
+        std::string plain;
+        plain.reserve(strlen(msg));
+        for (char const* p = msg; *p; ) {
+            if (p[0] == '\x1b' && p[1] == '[') {
+                p += 2;
+                while (*p && !(*p >= 0x40 && *p <= 0x7e)) p++;
+                if (*p) p++;
+            } else {
+                plain += *p++;
+            }
+        }
+        logFile_.write(plain.data(), plain.size());
         logFile_.write("\r\n", 2);
         logFile_.flush();
     }
