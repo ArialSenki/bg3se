@@ -1139,6 +1139,8 @@ UserVariable CachedUserVariable::ToUserVariable(lua_State* L, bool binary) const
 
 STDString CachedUserVariable::StringifyReference(lua_State* L, bool binary) const
 {
+    // A failed stringify leaves its iteration keys and values on the stack
+    auto top = lua_gettop(L);
     std::get<RegistryEntry>(Value).Push(L);
     json::StringifyContext ctx;
     ctx.Beautify = false;
@@ -1152,7 +1154,7 @@ STDString CachedUserVariable::StringifyReference(lua_State* L, bool binary) cons
         str.clear();
     }
 
-    lua_pop(L, 1);
+    lua_settop(L, top);
     return str;
 }
 
