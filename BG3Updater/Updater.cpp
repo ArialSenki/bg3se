@@ -164,7 +164,9 @@ void ScriptExtenderUpdater::FetchUpdates()
         updateResult_ = OperationSuccessful{};
     }
 
-    UpdateFromEmbeddedCache();
+    if (!config_.DebugLoadSE) {
+        UpdateFromEmbeddedCache();
+    }
 
     if (cancellingUpdate_) {
         // Update failure is due to cancellation, don't show an error message
@@ -175,6 +177,12 @@ void ScriptExtenderUpdater::FetchUpdates()
         DEBUG("Loading SE DLL from local bin");
         launchDllPath_ = GetDebugDllPath();
         launchVersion_ = Manifest::ResourceVersion{}; // Dummy info needed to satisfy the loader
+        if (!PathFileExistsW(launchDllPath_->c_str())) {
+            updateResult_ = ErrorReason(ErrorCategory::LocalLoad,
+                std::string("BG3ScriptExtender.dll was not found next to DWrite.dll:\r\n")
+                + ToStdUTF8(*launchDllPath_)
+                + "\r\nReinstall the Script Extender (both DLLs go in the game's bin folder).");
+        }
     } else {
         auto resource = cache_->FindLoadableResource(UPDATER_RESOURCE_NAME, gameVersion_);
         if (resource) {

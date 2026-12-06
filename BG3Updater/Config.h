@@ -17,8 +17,10 @@ struct UpdaterConfig
 #else
     bool Debug{ false };
 #endif
-    // Development option, force loading of BG3ScriptExtender.dll from BG3 bin
-    bool DebugLoadSE{ false };
+    // Load BG3ScriptExtender.dll from the folder of DWrite.dll (MO2 Revamped's build ships both).
+    // On by default: no update server is contacted. "LoadLocalExtender": false in
+    // ScriptExtenderUpdaterConfig.json goes back to the online updater.
+    bool DebugLoadSE{ true };
     bool ValidateSignature{ true };
     bool IPv4Only{ false };
     bool DisableUpdates{ false };
