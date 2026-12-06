@@ -526,6 +526,8 @@ void ScriptExtenderUpdater::UnhookSDL()
 
 void ScriptExtenderUpdater::OnSDLInit(Uint32, int)
 {
+    SignalGameStarted();
+
     while (needsClientSuspend_) {
         Sleep(10);
     }
@@ -548,6 +550,7 @@ std::unique_ptr<ScriptExtenderUpdater> gUpdater;
 
 DWORD WINAPI UpdaterThread(LPVOID param)
 {
+    WaitForGameStarted();
     gUpdater->InitConsole();
     gUpdater->InitUI();
     DEBUG("Launch loader");
@@ -559,6 +562,7 @@ DWORD WINAPI UpdaterThread(LPVOID param)
 
 void StartUpdaterThread()
 {
+    InitGameStartedEvent();
     gGameHelpers = std::make_unique<GameHelpers>();
 
     gUpdater = std::make_unique<ScriptExtenderUpdater>();
