@@ -544,8 +544,8 @@ namespace bg3se
             console->Section(isClient ? "Mod scripts (client)" : "Mod scripts (server)");
         }
 
-        auto errorsBefore = console->ErrorCount();
-        auto warningsBefore = console->WarningCount();
+        auto errorsBefore = Console::ThreadErrorCount();
+        auto warningsBefore = Console::ThreadWarningCount();
         PerfTimer totalTimer;
         std::vector<std::pair<STDString, long long>> scriptTimes;
 
@@ -588,8 +588,9 @@ namespace bg3se
                 slowest += seconds;
             }
             INFO("  Slowest: %s", slowest.c_str());
-            auto errors = console->ErrorCount() - errorsBefore;
-            auto warnings = console->WarningCount() - warningsBefore;
+            // Only this thread's lines: the other context loads its scripts at the same time
+            auto errors = Console::ThreadErrorCount() - errorsBefore;
+            auto warnings = Console::ThreadWarningCount() - warningsBefore;
             auto totalErrors = console->ErrorCount();
             auto totalWarnings = console->WarningCount();
             if (errors > 0) {

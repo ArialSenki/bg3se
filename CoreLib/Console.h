@@ -46,6 +46,10 @@ public:
     void Section(char const* title);
     inline uint32_t ErrorCount() const { return errors_.load(std::memory_order_relaxed); }
     inline uint32_t WarningCount() const { return warnings_.load(std::memory_order_relaxed); }
+    // Same counts, only for lines printed by the calling thread (client and server load their
+    // scripts at the same time, each on its own thread).
+    static uint32_t ThreadErrorCount();
+    static uint32_t ThreadWarningCount();
     double SecondsSinceStart() const;
 
 protected:

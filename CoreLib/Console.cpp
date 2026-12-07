@@ -188,12 +188,30 @@ void Console::Section(char const* title)
     LocalPrint(DebugMessageType::Osiris, line.c_str());
 }
 
+namespace
+{
+    thread_local uint32_t tThreadErrors{ 0 };
+    thread_local uint32_t tThreadWarnings{ 0 };
+}
+
+uint32_t Console::ThreadErrorCount()
+{
+    return tThreadErrors;
+}
+
+uint32_t Console::ThreadWarningCount()
+{
+    return tThreadWarnings;
+}
+
 void Console::Print(DebugMessageType type, char const* msg)
 {
     if (type == DebugMessageType::Error) {
         errors_.fetch_add(1, std::memory_order_relaxed);
+        tThreadErrors++;
     } else if (type == DebugMessageType::Warning) {
         warnings_.fetch_add(1, std::memory_order_relaxed);
+        tThreadWarnings++;
     }
 
     LocalPrint(type, msg);
