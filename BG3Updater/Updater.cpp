@@ -223,7 +223,12 @@ void StartUpdaterThread()
     gUpdater->Initialize();
     gUpdater->RequestClientSuspend(true);
     auto thread = CreateThread(NULL, 0, &UpdaterThread, NULL, 0, NULL);
-    if (thread != NULL) CloseHandle(thread);
+    if (thread != NULL) {
+        CloseHandle(thread);
+    } else {
+        // Nobody would release the game's main thread held in OnSDLInit
+        gUpdater->RequestClientSuspend(false);
+    }
 }
 
 
