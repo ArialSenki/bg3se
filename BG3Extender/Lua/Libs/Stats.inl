@@ -464,7 +464,7 @@ Object* Create(lua_State * L, FixedString const& statName, FixedString const& mo
         if (gExtender->GetServer().IsInContext()) {
             static bool syncWarningShown{ false };
             if (!syncWarningShown) {
-                OsiWarn("Stats entres created after ModuleLoad must be synced manually; make sure that you call SyncStat() on it when you're finished!");
+                OsiWarn("Stats entries created after ModuleLoad must be synced manually; make sure that you call Sync() on it when you're finished!");
                 syncWarningShown = true;
             }
         }
