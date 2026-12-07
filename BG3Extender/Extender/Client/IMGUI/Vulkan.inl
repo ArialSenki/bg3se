@@ -182,18 +182,6 @@ public:
         IMGUI_DEBUG("VK shutdown");
 
         ImGui_ImplVulkan_Shutdown();
-
-        // Texture sets were allocated with the backend's descriptor set layout, which the
-        // shutdown just destroyed. Free them now; BindTexture allocates them again with the
-        // new layout once the UI is back. The textures stay registered (textures_ unchanged).
-        if (descriptorPool_ != VK_NULL_HANDLE) {
-            for (auto const& it : textureDescriptors_) {
-                auto desc = it.Value();
-                vkFreeDescriptorSets(device_, descriptorPool_, 1, &desc);
-            }
-        }
-        textureDescriptors_.clear();
-
         drawViewport_ = -1;
         initialized_ = false;
     }
