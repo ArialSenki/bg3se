@@ -80,6 +80,35 @@ function Ext.OnNextTick(callback) end
 --- @param handler fun(cmd:string, ...:string)
 function Ext.RegisterConsoleCommand(cmd, handler) end
 
+--- 🔨**Server-Only**🔨  
+--- Osiris listeners (not part of the reflected modules, so declared by hand)
+--- @class Ext_ServerOsiris
+Ext.Osiris = {}
+
+--- Registers a Lua callback for an Osiris event, call, query or database
+--- @param name string Osiris name, e.g. "TurnStarted" or "DB_Players"
+--- @param arity integer Number of parameters
+--- @param typeName OsirisEventType When to call it: "before", "after", "beforeDelete" or "afterDelete"
+--- @param callback fun(...:string|number)
+--- @return integer subscriberId
+function Ext.Osiris.RegisterListener(name, arity, typeName, callback) end
+
+--- Removes a listener added with Ext.Osiris.RegisterListener
+--- @param subscriberId integer
+--- @return boolean
+function Ext.Osiris.UnregisterListener(subscriberId) end
+
+--- Events that mods declare for other mods: `Ext.ModEvents.<ModName>.<EventName>:Subscribe(fn)`  
+--- The mod that owns the event declares it with Ext.RegisterModEvent while it bootstraps.
+--- @type table<string, table<string, SubscribableEvent<LuaEventBase>>>
+Ext.ModEvents = {}
+
+--- Declares an event of the mod that is bootstrapping, so other mods can subscribe to it
+--- through Ext.ModEvents. Only allowed from that mod's Bootstrap files.
+--- @param mod string ModTable name of the mod that is bootstrapping (from its Config.json)
+--- @param event string Event name
+function Ext.RegisterModEvent(mod, event) end
+
 --#endregion
 ]],
 },
