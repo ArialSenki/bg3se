@@ -193,7 +193,7 @@ void ClientState::OnInputEvent(SDL_Event* event, int* result)
         res = ThrowEvent("ViewportResized", params, canPrevent, 0);
     }
 
-    if (res == EventResult::ActionPrevented) {
+    if (res == EventResult::ActionPrevented && result != nullptr) {
         *result = 0;
     }
 }
