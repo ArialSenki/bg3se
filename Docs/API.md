@@ -1979,3 +1979,9 @@ You can listen to SE and engine events with `Ext.Events.<EVENT_NAME>:Subscribe(f
 | `ResetCompleted` | Thrown when `Ext.Debug.Reset()` or `reset` console command completes on the client or server.<br/>Indicates that the Lua state was reloaded. |
 | `GameStateChanged` | Indicates that the server/client game state changed (e.g., loading save, paused, main menu, etc.). |
 | `Tick` | Thrown after each game engine tick on both the client and the server.<br/>Server logic runs at ~30hz, so this event is thrown roughly every 33ms.<br/>Helper: `Ext.OnNextTick(fun)` registers a handler that is only called on the next tick and is unregistered afterwards. |
+| `KeyInput` | Client only. A keyboard key was pressed or released (`Key`, `Modifiers`, `Pressed`, `Repeat`).<br/>Call `e:PreventAction()` to keep the game from seeing the key. |
+| `MouseButtonInput` | Client only. A mouse button was pressed or released (`Button`, `Pressed`, `Clicks`, `X`, `Y`). Can be prevented. |
+| `MouseWheelInput` | Client only. The mouse wheel was scrolled (`ScrollX`, `ScrollY`, `X`, `Y`). Can be prevented. |
+| `ControllerButtonInput` | Client only. A controller button was pressed or released (`DeviceId`, `Button`, `Pressed`). Can be prevented. |
+| `ControllerAxisInput` | Client only. A controller stick or trigger moved (`DeviceId`, `Axis`, `Value` from -1 to 1). Can't be prevented. |
+| `ViewportResized` | Client only. The game window changed size (`Width`, `Height`). |

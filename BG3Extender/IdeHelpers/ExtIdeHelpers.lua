@@ -35350,54 +35350,39 @@ Ext = {Events = {}}
 --- @class SubscribableEventDev<T>:{ (Throw:fun(self:SubscribableEvent, e:T|LuaEventBase))}
 
 --#region Extender Events
+--- 🔨**Server-Only**🔨  
+--- @type SubscribableEvent<EsvLuaAfterExecuteFunctorEvent>  
+Ext.Events.AfterExecuteFunctor = {}
+--- 🔨**Server-Only**🔨  
+--- @type SubscribableEvent<EsvLuaBeforeDealDamageEvent>  
+Ext.Events.BeforeDealDamage = {}
+--- 🔧**Client-Only**🔧  
+--- @type SubscribableEvent<EclLuaControllerAxisEvent>  
+Ext.Events.ControllerAxisInput = {}
+--- 🔧**Client-Only**🔧  
+--- @type SubscribableEvent<EclLuaControllerButtonEvent>  
+Ext.Events.ControllerButtonInput = {}
+--- 🔨**Server-Only**🔨  
+--- @type SubscribableEvent<EsvLuaDealDamageEvent>  
+Ext.Events.DealDamage = {}
+--- 🔨**Server-Only**🔨  
+--- @type SubscribableEvent<EsvLuaDealtDamageEvent>  
+Ext.Events.DealtDamage = {}
 --- 🔨🔧**Server/Client**🔧🔨  
 --- @type SubscribableEvent<LuaDoConsoleCommandEvent>  
 Ext.Events.DoConsoleCommand = {}
---- 🔨🔧**Server/Client**🔧🔨  
---- @type SubscribableEvent<EclLuaControllerAxisEvent>  
-Ext.Events.EclLuaControllerAxis = {}
---- 🔨🔧**Server/Client**🔧🔨  
---- @type SubscribableEvent<EclLuaControllerButtonEvent>  
-Ext.Events.EclLuaControllerButton = {}
---- 🔨🔧**Server/Client**🔧🔨  
---- @type SubscribableEvent<EclLuaGameStateChangedEvent>  
-Ext.Events.EclLuaGameStateChanged = {}
---- 🔨🔧**Server/Client**🔧🔨  
---- @type SubscribableEvent<EclLuaKeyInputEvent>  
-Ext.Events.EclLuaKeyInput = {}
---- 🔨🔧**Server/Client**🔧🔨  
---- @type SubscribableEvent<EclLuaMouseButtonEvent>  
-Ext.Events.EclLuaMouseButton = {}
---- 🔨🔧**Server/Client**🔧🔨  
---- @type SubscribableEvent<EclLuaMouseWheelEvent>  
-Ext.Events.EclLuaMouseWheel = {}
---- 🔨🔧**Server/Client**🔧🔨  
---- @type SubscribableEvent<EclLuaViewportResizedEvent>  
-Ext.Events.EclLuaViewportResized = {}
---- 🔨🔧**Server/Client**🔧🔨  
---- @type SubscribableEvent<LuaEmptyEvent>  
-Ext.Events.Empty = {}
---- 🔨🔧**Server/Client**🔧🔨  
---- @type SubscribableEvent<EsvLuaAfterExecuteFunctorEvent>  
-Ext.Events.EsvLuaAfterExecuteFunctor = {}
---- 🔨🔧**Server/Client**🔧🔨  
---- @type SubscribableEvent<EsvLuaBeforeDealDamageEvent>  
-Ext.Events.EsvLuaBeforeDealDamage = {}
---- 🔨🔧**Server/Client**🔧🔨  
---- @type SubscribableEvent<EsvLuaDealDamageEvent>  
-Ext.Events.EsvLuaDealDamage = {}
---- 🔨🔧**Server/Client**🔧🔨  
+--- 🔨**Server-Only**🔨  
 --- @type SubscribableEvent<EsvLuaExecuteFunctorEvent>  
-Ext.Events.EsvLuaExecuteFunctor = {}
---- 🔨🔧**Server/Client**🔧🔨  
---- @type SubscribableEvent<EsvLuaGameStateChangedEvent>  
-Ext.Events.EsvLuaGameStateChanged = {}
+Ext.Events.ExecuteFunctor = {}
 --- 🔨🔧**Server/Client**🔧🔨  
 --- @type SubscribableEvent<LuaFindPathEvent>  
 Ext.Events.FindPath = {}
 --- 🔨🔧**Server/Client**🔧🔨  
---- @type SubscribableEvent<LuaEmptyEvent>  
+--- @type SubscribableEvent<EclLuaGameStateChangedEvent|EsvLuaGameStateChangedEvent>  
 Ext.Events.GameStateChanged = {}
+--- 🔧**Client-Only**🔧  
+--- @type SubscribableEvent<EclLuaKeyInputEvent>  
+Ext.Events.KeyInput = {}
 --- 🔨🔧**Server/Client**🔧🔨  
 --- @type SubscribableEvent<LuaEmptyEvent>  
 Ext.Events.Log = {}
@@ -35407,6 +35392,12 @@ Ext.Events.ModuleLoadStarted = {}
 --- 🔨🔧**Server/Client**🔧🔨  
 --- @type SubscribableEvent<LuaEmptyEvent>  
 Ext.Events.ModuleResume = {}
+--- 🔧**Client-Only**🔧  
+--- @type SubscribableEvent<EclLuaMouseButtonEvent>  
+Ext.Events.MouseButtonInput = {}
+--- 🔧**Client-Only**🔧  
+--- @type SubscribableEvent<EclLuaMouseWheelEvent>  
+Ext.Events.MouseWheelInput = {}
 --- 🔨🔧**Server/Client**🔧🔨  
 --- @type SubscribableEvent<LuaNetMessageEvent>  
 Ext.Events.NetMessage = {}
@@ -35434,6 +35425,9 @@ Ext.Events.StatsStructureLoaded = {}
 --- 🔨🔧**Server/Client**🔧🔨  
 --- @type SubscribableEvent<LuaTickEvent>  
 Ext.Events.Tick = {}
+--- 🔧**Client-Only**🔧  
+--- @type SubscribableEvent<EclLuaViewportResizedEvent>  
+Ext.Events.ViewportResized = {}
 --#endregion
 
 

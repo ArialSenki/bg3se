@@ -793,6 +793,19 @@ local serverEventParamsPattern = "esv::lua::(%a+)Event"
 local clientEventParamsPattern = "ecl::lua::(%a+)Event"
 local bothContextEventParamsPattern = "(%a+)Event"
 
+-- Event parameter types whose event is published under another name
+local eventNameOverrides = {
+    MouseButton = "MouseButtonInput",
+    MouseWheel = "MouseWheelInput",
+    ControllerAxis = "ControllerAxisInput",
+    ControllerButton = "ControllerButtonInput",
+}
+
+-- Parameter types that aren't events of their own
+local eventNameSkip = {
+    Empty = true,
+}
+
 ---@type table<integer, {Type:string, Event:string, Context:string|"server"|"client"|"any"}>
 local eventTypeGenerationData = {
 }
@@ -802,25 +815,32 @@ local eventTypeGenerationData = {
 local eventTypeGenerationDataIndex = {}
 
 function Generator:EmitClassEventData(type)
-    if type.ParentType == nil or type.ParentType.TypeName ~= "lua::EventBase" then
+    -- Events may derive from another event type (e.g. DealtDamage from DealDamage)
+    local parent = type.ParentType
+    while parent ~= nil and parent.TypeName ~= "lua::EventBase" do
+        parent = parent.ParentType
+    end
+    if parent == nil then
         return
     end
 
     local name = self:MakeTypeName(type.TypeName)
     local context = "any"
-    local _,_,eventName = string.find(name, serverEventParamsPattern)
+    -- Match the C++ name (ecl::lua::...), not the Lua one (EclLua...), so the namespace isn't
+    -- glued to the event name
+    local _,_,eventName = string.find(type.TypeName, serverEventParamsPattern)
     if not eventName then
-        _,_,eventName = string.find(name, clientEventParamsPattern)
+        _,_,eventName = string.find(type.TypeName, clientEventParamsPattern)
         if eventName then
             context = "client"
         else
-            _,_,eventName = string.find(name, bothContextEventParamsPattern)
+            _,_,eventName = string.find(type.TypeName, bothContextEventParamsPattern)
         end
     else
         context = "server"
     end
-    if eventName then
-        eventName = eventName:gsub("^Lua", "")
+    if eventName and not eventNameSkip[eventName] then
+        eventName = eventNameOverrides[eventName] or eventName
         local lastIndex = eventTypeGenerationDataIndex[eventName]
         if lastIndex == nil then
             lastIndex = #eventTypeGenerationData+1
