@@ -1,3 +1,21 @@
+# BG3 Script Extender - MO2 Revamped fork
+
+This branch is a fork of [Norbyte's Baldur's Gate 3 Script Extender](https://github.com/Norbyte/bg3se), based on SE v33 (commit 1fa0e10). All credit for the Script Extender goes to Norbyte. It is not the official build: report problems with it to MO2 Revamped, not to Norbyte.
+
+What the fork changes:
+- start-up fixes with Native Mod Loader and mod managers' virtual file systems;
+- offline loader, with no update server;
+- readable console and logs, and crash reports kept on the PC;
+- many crash and bug fixes.
+
+The Ext.* Lua API is kept as it is. The full list of changes is in the commit history after 1fa0e10. The debugger servers were removed; use the official build for debugging.
+
+Same license as the original: MIT with the Commons Clause v1.0 (see LICENSE). Free, never for sale.
+
+The original README follows.
+
+---
+
 # Norbyte's Baldur's Gate 3 Script Extender
 
 [Downloads available here](https://github.com/Norbyte/bg3se/releases)
