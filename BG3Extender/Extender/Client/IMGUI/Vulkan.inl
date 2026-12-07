@@ -220,7 +220,8 @@ public:
         if (requestReloadFonts_) {
             IMGUI_DEBUG("Rebuilding font atlas");
             for (auto const& image : swapchain_.images_) {
-                VK_CHECK(vkWaitForFences(device_, 1, &image.fence, VK_TRUE, UINT64_MAX));
+                // At most 1 s: if a submit failed (device lost) its fence never signals
+                VK_CHECK(vkWaitForFences(device_, 1, &image.fence, VK_TRUE, 1000000000));
             }
             ImGui_ImplVulkan_DestroyFontsTexture();
             drawViewport_ = -1;
