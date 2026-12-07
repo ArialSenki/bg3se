@@ -1,48 +1,74 @@
 # BG3 Script Extender - MO2 Revamped fork
 
-This branch is a fork of [Norbyte's Baldur's Gate 3 Script Extender](https://github.com/Norbyte/bg3se), based on SE v33 (commit 1fa0e10). All credit for the Script Extender goes to Norbyte. It is not the official build: report problems with it to MO2 Revamped, not to Norbyte.
+A fork of [Norbyte's Baldur's Gate 3 Script Extender](https://github.com/Norbyte/bg3se), based on SE v33 (upstream commit `1fa0e10`).
 
-What the fork changes:
-- start-up fixes with Native Mod Loader and mod managers' virtual file systems;
-- offline loader, with no update server;
-- readable console and logs, and crash reports kept on the PC;
-- many crash and bug fixes.
+**All credit for the Script Extender goes to Norbyte.** This is not the official build, so report problems with it here, not to Norbyte.
 
-The Ext.* Lua API is kept as it is. The full list of changes is in the commit history after 1fa0e10. The debugger servers were removed; use the official build for debugging.
+The fork replaces the official build without changes for SE mods: the Ext.* Lua API, its events and its behaviour are kept.
 
-Same license as the original: MIT with the Commons Clause v1.0 (see LICENSE). Free, never for sale.
+## What is different
 
-The original README follows.
+- **Starts with mod managers.** Fixes the start-up crash (ntdll access violation) when the SE runs together with Native Mod Loader or a virtual file system such as MO2's.
+- **Works offline.** The loader (`DWrite.dll`) loads `BG3ScriptExtender.dll` from the game's bin folder and never contacts an update server.
+- **Readable console and logs.**
+  - The console has time stamps, one table of SE mods, and a load summary with the slowest mods and the error count.
+  - Errors and warnings are marked.
+  - Repeated lines are counted instead of printed again.
+  - The log is written to `%LOCALAPPDATA%\BG3ScriptExtender\Extender.log`, and the previous start is kept.
+- **Crash reports stay on the PC.** A crash writes a minidump and a text report locally. Nothing is uploaded.
+- **Crash and bug fixes:**
+  - ImGui (mod menus such as MCM): Vulkan and DX11 crashes, frame generation, blocked input, the cursor over the controller UI, and CJK fonts.
+  - Lua and Osiris: crashes turned into script errors, plus thread safety.
+  - Noesis and networking fixes.
+- **Leaner.** The update server, package cache and Osiris/Lua debugger servers are removed. Use the official build for debugging.
 
----
+Fixed issues from the upstream tracker: 248, 339, 408, 482, 509, 522, 563, 570, 594, 597, 603, 607, 628, 635.
 
-# Norbyte's Baldur's Gate 3 Script Extender
+Every change is a separate commit after `1fa0e10`, so the history is the full changelog. Commits taken from Norbyte's later work keep their original author.
 
-[Downloads available here](https://github.com/Norbyte/bg3se/releases)
+## Download and install
 
-The Script Extender adds Lua/Osiris scripting support to the game.
-[API Documentation](https://github.com/Norbyte/bg3se/blob/master/Docs/API.md)
+The release package is on Nexus Mods.
 
-### Configuration
+1. Remove or disable the official Script Extender.
+2. Copy `DWrite.dll` and `BG3ScriptExtender.dll` into `Baldurs Gate 3\bin`. With MO2, install the archive as a Root/bin mod.
 
-The following configuration variables can be set in the `ScriptExtenderSettings.json` file:
+This build targets game version 4.76.31.656 (Patch 8).
+
+## Configuration
+
+Settings are read from `ScriptExtenderSettings.json` next to the game exe.
 
 | Variable | Type | Default | Description |
 |--|--|--|--|
-| CreateConsole | Boolean | false | Creates a console window that logs extender internals. Mainly useful for debugging. |
-| EnableLogging | Boolean | false | Enable logging of Osiris activity (rule evaluation, queries, etc.) to a log file. |
-| LogRuntime | Boolean | false | Log extender console and script output to a log file. |
-| LogCompile | Boolean | false | Log Osiris story compilation to a log file. |
-| LogFailedCompile | Boolean | true | Log errors during Osiris story compilation to a log file. |
-| LogDirectory | String | `My Documents\OsirisLogs` | Directory where the generated Osiris logs will be stored. |
-| EnableExtensions | Boolean | true | Make the Osiris extension functionality available ingame or in the editor. |
-| SendCrashReports | Boolean | true | After a crash in the extender, write a minidump and a text report to `%LOCALAPPDATA%\BG3ScriptExtender\LastCrash.dmp` / `LastCrash.txt` and show where they are. Nothing is uploaded. |
-| ~~DumpNetworkStrings~~ | Boolean | Not implemented yet | Dumps the NetworkFixedString table to `LogDirectory`. Mainly useful for debugging desync issues. |
-| DeveloperMode | Boolean | false | Enables various debug functionality for development purposes. |
-| DisableModValidation | Boolean | true | Disable module hashing when loading modules. |
-| EnableAchievements | Boolean | true | Re-enable achievements for modded games. |
+| CreateConsole | Boolean | false | Opens the extender console window. |
+| VerboseLog | Boolean | false | Writes the extender's internal trace (script paths, Lua resets, network handshake) to the log. |
+| EnableLogging | Boolean | false | Logs Osiris activity (rule evaluation, queries, etc.) to a file. |
+| LogRuntime | Boolean | false | Logs the extender console and script output to a file. |
+| LogCompile | Boolean | false | Logs Osiris story compilation to a file. |
+| LogFailedCompile | Boolean | true | Logs errors during Osiris story compilation to a file. |
+| LogDirectory | String | `My Documents\OsirisLogs` | Folder for the Osiris logs. |
+| EnableExtensions | Boolean | true | Makes the Osiris extension functions available. |
+| SendCrashReports | Boolean | true | After an extender crash, writes `LastCrash.dmp` and `LastCrash.txt` to `%LOCALAPPDATA%\BG3ScriptExtender`. Nothing is uploaded. |
+| DeveloperMode | Boolean | false | Enables debug functionality for mod development, and the verbose log. |
+| DisableModValidation | Boolean | true | Skips module hashing when loading modules. |
+| EnableAchievements | Boolean | true | Re-enables achievements for modded games. |
 
-### Build Instructions
+The loader reads `ScriptExtenderUpdaterConfig.json` for two values only:
+- `Debug`, which opens the loader console;
+- `CachePath`, the folder of `Updater.log`.
 
-Run `first-time-setup.bat` from the MSVC x64 Native Tools cmdline after cloning the repo ensure that all external dependencies are set up correctly.
-Afterwards you can build/develop the solution using normal Visual Studio tools.
+## Building
+
+1. Run `first-time-setup.bat` from the MSVC x64 Native Tools command prompt after cloning, to set up the external dependencies.
+2. Build with Visual Studio 2022 (toolset v143), x64:
+   - `BG3Extender` in the `Game Release` configuration gives `BG3ScriptExtender.dll`;
+   - `BG3Updater` in `Release` gives the loader, shipped as `DWrite.dll`.
+
+## API documentation
+
+See [Docs/API.md](Docs/API.md). It is the same API as the official v33.
+
+## License
+
+Same as the original: MIT with the Commons Clause v1.0 ([LICENSE](LICENSE)). Free to use and share, never for sale.
