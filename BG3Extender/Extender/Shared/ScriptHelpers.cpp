@@ -14,8 +14,10 @@ bool IsSafeRelativePath(StringView path, bool isGlob, bool allowEmpty)
     }
 
     // File naming rules per https://learn.microsoft.com/en-us/windows/win32/fileio/naming-a-file
-    for (auto c : path) {
+    for (auto sc : path) {
         // Note: since path is UTF-8, we let all code points > 0x80 through
+        // (unsigned: a signed char would make every UTF-8 byte look like a control character)
+        auto c = static_cast<unsigned char>(sc);
         if (c < 0x20 || c == '<' || c == '>' || c == ':' || c == '"' || c == '|' || c == '?' || (c == '*' && !isGlob)) {
             OsiError("Illegal character in filename: '" << path << "'");
             return false;
