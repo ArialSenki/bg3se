@@ -87,6 +87,7 @@ public:
     std::optional<TextureLoadResult> RegisterTexture(FixedString const& textureGuid);
     void UnregisterTexture(TextureOpaqueHandle id, FixedString const& textureGuid);
     std::optional<ImTextureID> BindTexture(TextureOpaqueHandle opaqueHandle);
+    uint32_t TextureGeneration();
     bool LoadFont(FixedString const& name, char const* path, float size);
     FontData* GetFont(FixedString const& name);
     void SetScale(float scale);

@@ -30,6 +30,9 @@ public:
     virtual bool IsInitialized() = 0;
     virtual void ReloadFonts() = 0;
     virtual glm::ivec2 GetViewportSize() = 0;
+    // Changes when texture ids handed out by BindTexture stop being valid (the UI was rebuilt);
+    // callers that keep an id bind the texture again when it changes.
+    virtual uint32_t TextureGeneration() { return 0; }
 };
 
 END_NS()

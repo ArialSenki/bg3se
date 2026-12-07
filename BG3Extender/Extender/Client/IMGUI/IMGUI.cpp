@@ -92,12 +92,16 @@ bool ImageReference::BindIcon(FixedString const& iconName)
 
 ImTextureID ImageReference::PrepareRender()
 {
-    if (TextureId) return TextureId;
+    // A texture id from before a UI rebuild (Vulkan swapchain change) is no longer valid
+    auto generation = gExtender->IMGUI().TextureGeneration();
+    if (TextureId && TextureGeneration == generation) return TextureId;
+    TextureId = ImTextureID();
     if (!IsValid()) return ImTextureID();
 
     auto tex = gExtender->IMGUI().BindTexture(TextureHandle);
     if (tex) {
         TextureId = *tex;
+        TextureGeneration = generation;
     } else {
         // Failed to create render texture, remove binding
         gExtender->IMGUI().UnregisterTexture(TextureHandle, TextureResource);
@@ -2356,6 +2360,11 @@ void IMGUIManager::UnregisterTexture(TextureOpaqueHandle id, FixedString const& 
 std::optional<ImTextureID> IMGUIManager::BindTexture(TextureOpaqueHandle opaqueHandle)
 {
     return renderer_->BindTexture(opaqueHandle);
+}
+
+uint32_t IMGUIManager::TextureGeneration()
+{
+    return renderer_ ? renderer_->TextureGeneration() : 0;
 }
 
 END_NS()
