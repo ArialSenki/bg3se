@@ -1962,7 +1962,10 @@ bool IMGUIManager::LoadFont(FontData& request)
             ImGui::GetIO().Fonts->TexDesiredWidth = 16384;
         } else if (language == "Japanese") {
             path = "Public/Game/GUI/Assets/Fonts/NotoSerifSC-Regular.otf";
-            glyphRanges = ImGui::GetIO().Fonts->GetGlyphRangesJapanese();
+            // The Japanese range has only ~3000 common kanji, so names and MCM texts with
+            // rarer kanji showed "?" (upstream issue 422). The full range includes kana and
+            // is the same size Chinese already uses with this atlas width.
+            glyphRanges = ImGui::GetIO().Fonts->GetGlyphRangesChineseFull();
             ImGui::GetIO().Fonts->TexDesiredWidth = 16384;
         } else if (language == "Chinese" || language == "ChineseTraditional") {
             path = "Public/Game/GUI/Assets/Fonts/NotoSerifSC-Regular.otf";
