@@ -2,7 +2,7 @@
 
 A fork of [Norbyte's Baldur's Gate 3 Script Extender](https://github.com/Norbyte/bg3se), based on SE v33 (upstream commit `1fa0e10`).
 
-**All credit for the Script Extender goes to Norbyte.** This is not the official build, so report problems with it here, not to Norbyte.
+**All credit for the Script Extender goes to Norbyte.** This is not the official build: report problems with it in this repository's issues or on its Nexus page, not to Norbyte.
 
 The fork replaces the official build without changes for SE mods: the Ext.* Lua API, its events and its behaviour are kept.
 
