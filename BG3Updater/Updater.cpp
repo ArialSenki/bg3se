@@ -222,7 +222,8 @@ void StartUpdaterThread()
     gUpdater = std::make_unique<ScriptExtenderUpdater>();
     gUpdater->Initialize();
     gUpdater->RequestClientSuspend(true);
-    CreateThread(NULL, 0, &UpdaterThread, NULL, 0, NULL);
+    auto thread = CreateThread(NULL, 0, &UpdaterThread, NULL, 0, NULL);
+    if (thread != NULL) CloseHandle(thread);
 }
 
 

@@ -4,6 +4,7 @@
 #include <CoreLib/Console.h>
 #include <Shlobj.h>
 #include <corecrt_startup.h>
+#include <SDL.h>
 
 #include <Config.inl>
 
@@ -48,7 +49,8 @@ void GameHelpers::ShowError(std::string_view msg, bool isWarning)
 {
     errorMsg_ = msg;
     isWarning_ = isWarning;
-    CreateThread(NULL, 0, &ShowErrorThreadMain, this, 0, NULL);
+    auto thread = CreateThread(NULL, 0, &ShowErrorThreadMain, this, 0, NULL);
+    if (thread != NULL) CloseHandle(thread);
 }
 
 static HANDLE gGameStartedEvent{ NULL };
@@ -106,6 +108,12 @@ void InitGameStartedEvent()
     gGameStartedEvent = CreateEventW(NULL, TRUE, FALSE, NULL);
     // If the import can't be hooked, the SDL_Init hook still signals the event (later, but safe).
     HookExeInitTermE();
+
+    // Loaded late (after the game already called SDL_Init): the CRT is up and neither hook
+    // will fire any more.
+    if (SDL_WasInit(0) != 0) {
+        SignalGameStarted();
+    }
 }
 
 void SignalGameStarted()
@@ -117,9 +125,14 @@ void SignalGameStarted()
 
 void WaitForGameStarted()
 {
-    // The timeout only keeps the updater from waiting forever if neither hook fires.
-    if (gGameStartedEvent != NULL) {
-        WaitForSingleObject(gGameStartedEvent, 120000);
+    if (gGameStartedEvent == NULL) return;
+
+    // Neither hook fired yet: check now and then whether the game got past SDL_Init some other
+    // way. Never go on before that: a thread ending before the CRT is up crashes the game.
+    while (WaitForSingleObject(gGameStartedEvent, 5000) == WAIT_TIMEOUT) {
+        if (SDL_WasInit(0) != 0) {
+            return;
+        }
     }
 }
 
