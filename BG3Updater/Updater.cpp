@@ -95,7 +95,7 @@ void ScriptExtenderUpdater::InitLogFile()
     auto configPath = exeDir_ + L"\\" UPDATER_CONFIG_FILE;
     INFO("Config file %s: %s",
         ToStdUTF8(configPath).c_str(),
-        PathFileExistsW(configPath.c_str()) ? "found" : "not found");
+        PathFileExistsW(configPath.c_str()) ? "found" : "none, using the defaults");
 }
 
 void ScriptExtenderUpdater::InitConsole()
