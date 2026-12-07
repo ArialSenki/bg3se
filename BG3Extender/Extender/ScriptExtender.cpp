@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include <Extender/ScriptExtender.h>
 #include <Extender/Shared/Console.h>
+#include <Extender/Shared/ScriptHelpers.h>
 #include <GameDefinitions/Stats/Cache.h>
 #include "Version.h"
 #include "resource.h"
@@ -489,6 +490,13 @@ void ScriptExtender::ClearPathOverrides()
 
 void ScriptExtender::AddPathOverride(STDString const & path, STDString const & overriddenPath)
 {
+    // Both stay inside the game's Data folder: an override could otherwise make the game read
+    // any file on the disk (same check as Ext.IO file access; upstream d53e0a00 does the same)
+    if (!script::IsSafeRelativePath(path) || !script::IsSafeRelativePath(overriddenPath)) {
+        OsiError("Path override rejected (unsafe path): '" << path << "' -> '" << overriddenPath << "'");
+        return;
+    }
+
     auto absolutePath = GetStaticSymbols().ToPath(path, PathRootType::Data);
     auto absoluteOverriddenPath = GetStaticSymbols().ToPath(overriddenPath, PathRootType::Data);
 

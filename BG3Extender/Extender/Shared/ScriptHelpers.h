@@ -4,6 +4,9 @@
 
 namespace bg3se::script {
 
+    // No drive, traversal ("..") or characters Windows rejects; logs why when it fails
+    bool IsSafeRelativePath(StringView path, bool isGlob = false, bool allowEmpty = false);
+
     std::optional<STDWString> GetPathForExternalIo(std::string_view scriptPath, PathRootType root);
     std::optional<STDString> LoadExternalFile(std::string_view path, PathRootType root);
     bool SaveExternalFile(std::string_view path, PathRootType root, StringView contents, bool append = false);

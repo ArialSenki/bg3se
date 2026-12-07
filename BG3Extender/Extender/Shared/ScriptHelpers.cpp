@@ -6,7 +6,7 @@
 
 namespace bg3se::script {
 
-bool IsSafeRelativePath(StringView path, bool isGlob = false, bool allowEmpty = false)
+bool IsSafeRelativePath(StringView path, bool isGlob, bool allowEmpty)
 {
     if (!allowEmpty && path.empty()) {
         OsiError("IO path cannot be empty");
