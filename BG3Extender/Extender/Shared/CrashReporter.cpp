@@ -639,23 +639,44 @@ public:
         return 0;
     }
 
-    static void LaunchCrashReporterThread(_EXCEPTION_POINTERS * exceptionInfo)
+    // Set by the first crash before its snapshot is taken, so a second crash on another thread
+    // can't overwrite the first one's backtrace and Lua thread while the report is written.
+    static inline std::atomic<bool> Reporting{ false };
+    static inline std::atomic<DWORD> ReporterThreadId{ 0 };
+
+    // Returns true when this thread must not go on with its own report.
+    static bool EnterReport()
     {
-        // The other threads keep running on the state the crash left behind; a second crash
-        // must not start a second report writing the same files and strings.
-        static std::atomic<bool> reporting{ false };
-        if (reporting.exchange(true)) {
-            SuspendThread(GetCurrentThread());
-            return;
+        if (!Reporting.exchange(true)) {
+            return false;
         }
 
+        // The reporter itself faulted (often a corrupted heap): nobody else would end the
+        // process, and the crashed thread is suspended, so end it here instead of hanging.
+        if (GetCurrentThreadId() == ReporterThreadId.load()) {
+            TerminateProcess(GetCurrentProcess(), 1);
+        }
+
+        SuspendThread(GetCurrentThread());
+        return true;
+    }
+
+    static void LaunchCrashReporterThread(_EXCEPTION_POINTERS * exceptionInfo)
+    {
         CrashReporterThreadParams params;
         params.ExceptionInfo = exceptionInfo;
         params.ThreadId = GetCurrentThreadId();
 
         // Write the dump in a separate thread to ensure that
         // we succeed if the stack is corrupted
-        CreateThread(NULL, 0, &CrashReporterThread, &params, 0, NULL);
+        DWORD reporterId{ 0 };
+        auto reporter = CreateThread(NULL, 0, &CrashReporterThread, &params, CREATE_SUSPENDED, &reporterId);
+        if (reporter == NULL) {
+            TerminateProcess(GetCurrentProcess(), 1);
+        }
+        ReporterThreadId = reporterId;
+        ResumeThread(reporter);
+        CloseHandle(reporter);
 #if defined(DEBUG_CRASH_REPORTER)
         MessageBoxW(NULL, L"OnUnhandledException: Launched crash reporter thread", L"", MB_OK | MB_APPLMODAL);
 #endif
@@ -664,6 +685,10 @@ public:
 
     static LONG OnUnhandledException(_EXCEPTION_POINTERS * exceptionInfo)
     {
+        if (EnterReport()) {
+            return EXCEPTION_CONTINUE_SEARCH;
+        }
+
         if (IsExtensionRelatedCrash(exceptionInfo)) {
             LaunchCrashReporterThread(exceptionInfo);
             return EXCEPTION_EXECUTE_HANDLER;
@@ -671,23 +696,30 @@ public:
 #if defined(DEBUG_CRASH_REPORTER)
             MessageBoxW(NULL, L"OnUnhandledException: Nothing to report - PrevExceptionFilter", L"", MB_OK | MB_APPLMODAL);
 #endif
+            Reporting = false;
             return PrevExceptionFilter(exceptionInfo);
         } else {
 #if defined(DEBUG_CRASH_REPORTER)
             MessageBoxW(NULL, L"OnUnhandledException: Nothing to report", L"", MB_OK | MB_APPLMODAL);
 #endif
+            Reporting = false;
             return EXCEPTION_CONTINUE_SEARCH;
         }
     }
 
     static void OnTerminate()
     {
+        if (EnterReport()) {
+            return;
+        }
+
         if (IsExtensionRelatedCrash(nullptr)) {
             LaunchCrashReporterThread(nullptr);
         } else {
 #if defined(DEBUG_CRASH_REPORTER)
             MessageBoxW(NULL, L"OnTerminate: Nothing to report", L"", MB_OK | MB_APPLMODAL);
 #endif
+            Reporting = false;
             if (PrevTerminateHandler) {
                 PrevTerminateHandler();
             }
