@@ -266,9 +266,9 @@ void OsiFunction::OsiCall(lua_State * L) const
 
     // The game copies the text of these calls into a fixed buffer and overwrites memory past
     // it, ending the game when the box is closed (upstream issue 248; a game bug since DOS2).
-    // Tested in game (4.76): 240 bytes are fine, 255 still ends the game. Cut longer texts at
-    // 240 bytes, on a UTF-8 character boundary.
-    constexpr size_t MaxTextBytes = 240;
+    // Tested in game (4.76): 254 bytes are fine, 255 end the game (a 255 byte buffer with its
+    // terminating zero). Cut longer texts at 254 bytes, on a UTF-8 character boundary.
+    constexpr size_t MaxTextBytes = 254;
     auto name = function_->Signature->Name;
     if (name != nullptr && (strncmp(name, "OpenMessageBox", 14) == 0 || strncmp(name, "ShowNotification", 16) == 0)) {
         for (int idx = 2; idx <= numArgs; idx++) {
