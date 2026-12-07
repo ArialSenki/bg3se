@@ -281,7 +281,9 @@ public:
     {
         // The render thread may be tearing the UI down (swapchain rebuild) at the same time.
         std::lock_guard _(globalResourceLock_);
-        if (!initialized_) return;
+        // Not only while initialized_: a swapchain rebuild may have the UI down right now, but
+        // the pool (and the set pointing at this soon destroyed view) survives the rebuild.
+        if (descriptorPool_ == VK_NULL_HANDLE) return;
 
         auto imageView = static_cast<VkImageView>(opaqueHandle);
         auto desc = textureDescriptors_.get_or_default(imageView, 0);
@@ -473,6 +475,8 @@ private:
             vkDestroyDescriptorPool(device_, descriptorPool_, nullptr);
             descriptorPool_ = VK_NULL_HANDLE;
             textureDescriptors_.clear();
+            // Their sets went with the pool; later unregister calls no longer count them down
+            textures_ = 0;
         }
 
         if (sampler_ != VK_NULL_HANDLE) {
