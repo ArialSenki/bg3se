@@ -611,7 +611,7 @@ public:
             DWORD pid{ 0 };
             GetWindowThreadProcessId(hwnd, &pid);
             if (pid == GetCurrentProcessId() && IsWindowVisible(hwnd)) {
-                ShowWindowAsync(hwnd, SW_MINIMIZE);
+                ShowWindowAsync(hwnd, 6 /* SW_MINIMIZE (not declared in this build) */);
             }
             return TRUE;
         }, 0);
