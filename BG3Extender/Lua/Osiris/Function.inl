@@ -264,20 +264,22 @@ void OsiFunction::OsiCall(lua_State * L) const
             function_->Signature->Name, funcArgs, numArgs - 1);
     }
 
-    // The game copies the text of these calls into a 255 character buffer and overwrites
-    // memory past it, crashing when the box is closed (upstream issue 248; a game bug since
-    // DOS2). Cut longer texts at 255 bytes, on a UTF-8 character boundary.
+    // The game copies the text of these calls into a fixed buffer and overwrites memory past
+    // it, ending the game when the box is closed (upstream issue 248; a game bug since DOS2).
+    // Tested in game (4.76): 240 bytes are fine, 255 still ends the game. Cut longer texts at
+    // 240 bytes, on a UTF-8 character boundary.
+    constexpr size_t MaxTextBytes = 240;
     auto name = function_->Signature->Name;
     if (name != nullptr && (strncmp(name, "OpenMessageBox", 14) == 0 || strncmp(name, "ShowNotification", 16) == 0)) {
         for (int idx = 2; idx <= numArgs; idx++) {
             if (lua_type(L, idx) != LUA_TSTRING) continue;
             size_t len{ 0 };
             auto str = lua_tolstring(L, idx, &len);
-            if (len <= 255) continue;
+            if (len <= MaxTextBytes) continue;
 
-            size_t cut = 255;
+            size_t cut = MaxTextBytes;
             while (cut > 0 && (static_cast<unsigned char>(str[cut]) & 0xC0) == 0x80) cut--;
-            WARN("%s: text of %d bytes cut to %d (the game's limit is 255)", name, (int)len, (int)cut);
+            WARN("%s: text of %d bytes cut to %d (longer texts make the game close)", name, (int)len, (int)cut);
             lua_pushlstring(L, str, cut);
             lua_replace(L, idx);
         }
