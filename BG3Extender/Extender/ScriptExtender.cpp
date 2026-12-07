@@ -149,6 +149,7 @@ void ScriptExtender::Initialize()
 void ScriptExtender::Shutdown()
 {
     DEBUG("ScriptExtender::Shutdown: Exiting");
+    gCoreLibPlatformInterface.GlobalConsole->FlushRepeats();
     server_.Shutdown();
     client_.Shutdown();
     engineHooks_.UnhookAll();

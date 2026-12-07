@@ -75,7 +75,10 @@ void Console::LocalPrint(DebugMessageType type, char const* msg)
     // the count is shown once another line comes.
     if (prettyOutput_) {
         if (msg[0] != 0 && type == lastType_ && lastMsg_ == msg) {
-            repeats_++;
+            // A line repeating without end still shows its count now and then
+            if (++repeats_ >= 1000) {
+                FlushRepeatsLocked();
+            }
             return;
         }
 
@@ -285,9 +288,19 @@ void Console::Destroy()
     created_ = false;
 }
 
+void Console::FlushRepeats()
+{
+    // try_lock: also called from the crash handler, where the crashed thread may hold the lock
+    if (printMutex_.try_lock()) {
+        FlushRepeatsLocked();
+        printMutex_.unlock();
+    }
+}
+
 void Console::OpenLogFile(std::wstring const& path)
 {
     std::lock_guard<std::mutex> lock(printMutex_);
+    FlushRepeatsLocked();
     if (logToFile_) {
         logFile_.close();
         logToFile_ = false;

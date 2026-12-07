@@ -612,6 +612,7 @@ public:
     static DWORD WINAPI CrashReporterThread(LPVOID userData)
     {
         auto params = (CrashReporterThreadParams *)userData;
+        gCoreLibPlatformInterface.GlobalConsole->FlushRepeats();
         auto dumpPath = MiniDumpPath.empty() ? MakeMiniDumpPath() : MiniDumpPath;
         bool dumpWritten = CreateMiniDump(params, dumpPath);
 

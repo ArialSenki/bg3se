@@ -21,6 +21,8 @@ public:
     // Opens <dir>/<name>.log and keeps the previous one as <name>.prev.log
     void OpenRotatedLogFile(std::wstring const& dir, wchar_t const* name);
     void CloseLogFile();
+    // Writes the "(previous line repeated N more times)" note of a pending repeat now
+    void FlushRepeats();
 
     virtual void LocalPrint(DebugMessageType type, char const* msg);
     virtual void Print(DebugMessageType type, char const* msg);
