@@ -2154,7 +2154,15 @@ void IMGUIManager::UpdateStyle()
     bool fontReloadRequired = scale_ != requestedScale_
         || fontScaleMultiplier_ != requestedFontScaleMultiplier_;
 
+    auto unscaledStyle = style;
     style.ScaleAllSizes(requestedScale_ * requestedUiScaleMultiplier_);
+    // ScaleAllSizes() truncates these, so 1 px lines vanish when scaling below 1.0 (as upstream
+    // fb7c88f8; in this IMGUI version only these two border sizes are scaled)
+    for (auto size : { &ImGuiStyle::ImageBorderSize, &ImGuiStyle::TabBarOverlineSize }) {
+        if (unscaledStyle.*size > 0.0f) {
+            style.*size = std::max(style.*size, 1.0f);
+        }
+    }
     scale_ = requestedScale_;
     uiScaleMultiplier_ = requestedUiScaleMultiplier_;
     fontScaleMultiplier_ = requestedFontScaleMultiplier_;
