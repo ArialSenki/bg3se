@@ -606,6 +606,16 @@ public:
             msg += L"\r\nLua backtrace:\r\n" + FromUTF8(LuaDisplayBacktrace);
         }
 
+        // In exclusive fullscreen the box can stay hidden behind the game, which then looks frozen
+        EnumWindows([](HWND hwnd, LPARAM) -> BOOL {
+            DWORD pid{ 0 };
+            GetWindowThreadProcessId(hwnd, &pid);
+            if (pid == GetCurrentProcessId() && IsWindowVisible(hwnd)) {
+                ShowWindowAsync(hwnd, SW_MINIMIZE);
+            }
+            return TRUE;
+        }, 0);
+
         MessageBoxW(NULL, msg.c_str(), L"Script Extender crash", MB_OK | MB_ICONERROR | MB_SYSTEMMODAL | MB_SETFOREGROUND | MB_TOPMOST);
     }
 
@@ -623,12 +633,22 @@ public:
         auto reportPath = CreateReportFile(dumpPath, dumpWritten);
         ShowCrashMessage(dumpPath, dumpWritten, reportPath);
 
-        ExitProcess(1);
+        // Not ExitProcess: DLL detach would run shutdown code with locks still held by the
+        // crashed (suspended) thread and could hang the game after the box is closed.
+        TerminateProcess(GetCurrentProcess(), 1);
         return 0;
     }
 
     static void LaunchCrashReporterThread(_EXCEPTION_POINTERS * exceptionInfo)
     {
+        // The other threads keep running on the state the crash left behind; a second crash
+        // must not start a second report writing the same files and strings.
+        static std::atomic<bool> reporting{ false };
+        if (reporting.exchange(true)) {
+            SuspendThread(GetCurrentThread());
+            return;
+        }
+
         CrashReporterThreadParams params;
         params.ExceptionInfo = exceptionInfo;
         params.ThreadId = GetCurrentThreadId();
