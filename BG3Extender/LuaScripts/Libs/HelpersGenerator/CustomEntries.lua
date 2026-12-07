@@ -98,7 +98,7 @@ function Ext.Osiris.RegisterListener(name, arity, typeName, callback) end
 --- @return boolean
 function Ext.Osiris.UnregisterListener(subscriberId) end
 
---- Events that mods declare for other mods: `Ext.ModEvents.<ModName>.<EventName>:Subscribe(fn)`  
+--- Events that mods declare for other mods: `Ext.ModEvents.<ModTable>.<EventName>:Subscribe(fn)`  
 --- The mod that owns the event declares it with Ext.RegisterModEvent while it bootstraps.
 --- @type table<string, table<string, SubscribableEvent<LuaEventBase>>>
 Ext.ModEvents = {}
