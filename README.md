@@ -28,7 +28,7 @@ Every change is a separate commit after `1fa0e10`, so the history is the full ch
 
 ## Download and install
 
-The release package is on Nexus Mods.
+The release package is on Nexus Mods. If you don't need these fixes, use [Norbyte's official build](https://www.nexusmods.com/baldursgate3/mods/2172).
 
 1. Remove or disable the official Script Extender.
 2. Copy `DWrite.dll` and `BG3ScriptExtender.dll` into `Baldurs Gate 3\bin`. With MO2, install the archive as a Root/bin mod.
@@ -72,3 +72,6 @@ See [Docs/API.md](Docs/API.md). It is the same API as the official v33.
 ## License
 
 Same as the original: MIT with the Commons Clause v1.0 ([LICENSE](LICENSE)). Free to use and share, never for sale.
+
+- [NOTICE.txt](NOTICE.txt) says what was modified.
+- [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt) lists the licenses of the libraries built into the DLLs.
