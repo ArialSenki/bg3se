@@ -1,6 +1,6 @@
 # BG3 Script Extender - Unofficial Fork
 
-By ArialSenki. A fork of [Norbyte's Baldur's Gate 3 Script Extender](https://github.com/Norbyte/bg3se), based on SE v33 (upstream commit `1fa0e10`).
+By ArialSenki. A fork of [Norbyte's Baldur's Gate 3 Script Extender](https://github.com/Norbyte/bg3se), based on SE v34 (upstream main, commit `2aee1edc`).
 
 **All credit for the Script Extender goes to Norbyte.** This is not the official build: report problems with it in this repository's issues or on its Nexus page, not to Norbyte.
 
@@ -20,6 +20,7 @@ The fork replaces the official build without changes for SE mods: the Ext.* Lua 
   - ImGui (mod menus such as MCM): Vulkan and DX11 crashes, frame generation, blocked input, the cursor over the controller UI, and CJK fonts.
   - Lua and Osiris: crashes turned into script errors, plus thread safety.
   - Noesis and networking fixes.
+- **Native camera API for native mods.** Includes Mazzle's client camera and keyboard movement API (upstream PR 633), so Camera Unleashed works without its UnleashER DLL: remove `Mazzle_Camera_Unleasher.dll` from `bin\NativeMods` when you use the fork (keep it with the official build). The loader also exports `SEUpdaterNotifyWhenLoaded` and `SEUpdaterGetModule` for native mods, as upstream's does.
 - **Leaner.** The update server, package cache and Osiris/Lua debugger servers are removed. Use the official build for debugging.
 
 Fixed issues from the upstream tracker: 248, 339, 408, 482, 509, 522, 563, 570, 594, 597, 603, 607, 628, 635.
@@ -67,7 +68,7 @@ The loader reads `ScriptExtenderUpdaterConfig.json` for two values only:
 
 ## API documentation
 
-See [Docs/API.md](Docs/API.md). It is the same API as the official v33.
+See [Docs/API.md](Docs/API.md). It is the same API as the official v34, plus the client camera API from upstream PR 633.
 
 ## License
 
