@@ -12,6 +12,10 @@ Based on: Script Extender v34, upstream main commit 2aee1edc.
 Changes: every change is a separate commit after 1fa0e10 on the unofficial-fork
 branch of https://github.com/ArialSenki/bg3se. README.md lists them in short.
 
+Includes the client camera and keyboard movement API by Mazzle
+(https://github.com/Norbyte/bg3se/pull/633, submitted to the official Script
+Extender under its license; the commit keeps Mazzle as its author).
+
 The fork is free and may never be sold, as the Commons Clause requires.
 
 Third-party libraries built into the DLLs are listed, with their licenses, in

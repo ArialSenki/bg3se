@@ -20,12 +20,12 @@ The fork replaces the official build without changes for SE mods: the Ext.* Lua 
   - ImGui (mod menus such as MCM): Vulkan and DX11 crashes, frame generation, blocked input, the cursor over the controller UI, and CJK fonts.
   - Lua and Osiris: crashes turned into script errors, plus thread safety.
   - Noesis and networking fixes.
-- **Native camera API for native mods.** Includes Mazzle's client camera and keyboard movement API (upstream PR 633), so Camera Unleashed works without its UnleashER DLL: remove `Mazzle_Camera_Unleasher.dll` from `bin\NativeMods` when you use the fork (keep it with the official build). The loader also exports `SEUpdaterNotifyWhenLoaded` and `SEUpdaterGetModule` for native mods, as upstream's does.
+- **Native camera API for native mods.** Includes the client camera and keyboard movement API written by Mazzle for the official SE ([upstream PR 633](https://github.com/Norbyte/bg3se/pull/633), credited to Mazzle as its author), so Camera Unleashed works without its UnleashER DLL: remove `Mazzle_Camera_Unleasher.dll` from `bin\NativeMods` when you use the fork (keep it with the official build). The loader also exports `SEUpdaterNotifyWhenLoaded` and `SEUpdaterGetModule` for native mods, as upstream's does.
 - **Leaner.** The update server, package cache and Osiris/Lua debugger servers are removed. Use the official build for debugging.
 
 Fixed issues from the upstream tracker: 248, 339, 408, 482, 509, 522, 563, 570, 594, 597, 603, 607, 628, 635.
 
-Every change is a separate commit after `1fa0e10`, so the history is the full changelog. Commits taken from Norbyte's later work keep their original author.
+Every change is a separate commit after `1fa0e10`, so the history is the full changelog. Commits taken from Norbyte's later work, and Mazzle's camera API, keep their original author.
 
 ## Download and install
 
