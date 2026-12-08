@@ -4,7 +4,7 @@ This package contains a modified version of the BG3 Script Extender by Norbyte
 (https://github.com/Norbyte/bg3se), (c) Norbyte, licensed under the MIT license
 with the Commons Clause v1.0 (see LICENSE.txt).
 
-It is an unofficial fork, made by MO2 Revamped. It is not made, endorsed or
+It is an unofficial fork, made by ArialSenki. It is not made, endorsed or
 supported by Norbyte. Please report problems with it at
 https://github.com/ArialSenki/bg3se/issues, not to Norbyte or to mod authors.
 
