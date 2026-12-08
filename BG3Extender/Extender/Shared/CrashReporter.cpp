@@ -535,7 +535,8 @@ public:
     // warnings/errors logged before the crash.
     static std::wstring CreateReportFile(std::wstring const& dumpPath, bool dumpWritten)
     {
-        std::string report = "Script Extender crash report\r\n\r\n";
+        std::string report = "Script Extender crash report\r\n"
+            "MO2 Revamped fork (unofficial, based on Norbyte's SE v33). Report it at https://github.com/ArialSenki/bg3se/issues, not to Norbyte.\r\n\r\n";
         report += "Extender version: " RES_DLL_VERSION_STRING " (" SE_BUILD_CHANNEL "), built on ";
         report += BuildDate;
         report += "\r\n";
@@ -593,7 +594,8 @@ public:
 
     static void ShowCrashMessage(std::wstring const& dumpPath, bool dumpWritten, std::wstring const& reportPath)
     {
-        std::wstring msg = L"Baldur's Gate 3 crashed in the Script Extender.\r\n\r\n";
+        std::wstring msg = L"Baldur's Gate 3 crashed in the Script Extender (MO2 Revamped fork, unofficial).\r\n"
+            L"Report it at github.com/ArialSenki/bg3se/issues, not to Norbyte.\r\n\r\n";
         if (!reportPath.empty()) {
             msg += L"Report: " + reportPath + L"\r\n";
         }

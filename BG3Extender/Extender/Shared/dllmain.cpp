@@ -63,6 +63,7 @@ void SetupScriptExtender(HMODULE hModule)
     }
 
     gCoreLibPlatformInterface.GlobalConsole->Section("Startup");
+    INFO("Script Extender v33, MO2 Revamped fork (unofficial, based on Norbyte's SE). Problems: https://github.com/ArialSenki/bg3se/issues");
 
     if (config.DebugFlags == 0) {
         // Disabled: DF_FunctionList, DF_NodeList ,DF_LogSuccessfulFacts, DF_LogFailedFacts, DB_LogFactFailures, DF_DumpDatabases, DF_DebugFacts, DF_LogRuleFailures
