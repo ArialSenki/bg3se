@@ -7,6 +7,10 @@
 
 BEGIN_SE()
 
+// Called on the loader thread once BG3ScriptExtender.dll is loaded, before the game is released
+// from SDL_Init (native mods use it to hook the extender before it starts; same API as upstream).
+using LoadCompletionCallbackProc = void (HMODULE, void*);
+
 // Loads BG3ScriptExtender.dll from the folder of DWrite.dll. There is no update server.
 class ScriptExtenderUpdater
 {
@@ -36,6 +40,9 @@ public:
         apiCapabilities_ = capabilities;
     }
 
+    void AddCompletionCallback(LoadCompletionCallbackProc* callback, void* userData);
+    HMODULE GetLoadedExtenderModule();
+
     void Initialize();
     void ReloadConfig();
     void InitConsole();
@@ -53,6 +60,10 @@ private:
     bool showError_{ false };
     bool criticalError_{ false };
     volatile bool needsClientSuspend_{ false };
+
+    std::mutex callbackLock_;
+    HMODULE extenderModule_{ NULL };
+    std::vector<std::pair<LoadCompletionCallbackProc*, void*>> completionCallbacks_;
 
     WrappableFunction<SDLInitTag, int (Uint32)> SDLInitHook;
 

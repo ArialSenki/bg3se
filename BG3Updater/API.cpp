@@ -42,4 +42,17 @@ void SEUpdaterSetCapabilities(uint32_t capabilities)
     }
 }
 
+// For native mods (same exports and ordinals as upstream's loader)
+HMODULE SEUpdaterGetModule()
+{
+    return bg3se::gUpdater ? bg3se::gUpdater->GetLoadedExtenderModule() : NULL;
+}
+
+void SEUpdaterNotifyWhenLoaded(bg3se::LoadCompletionCallbackProc* callback, void* userData)
+{
+    if (bg3se::gUpdater) {
+        bg3se::gUpdater->AddCompletionCallback(callback, userData);
+    }
+}
+
 }

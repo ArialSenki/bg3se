@@ -59,7 +59,42 @@ bool ScriptExtenderUpdater::LoadExtender()
     }
 
     INFO("Extender DLL loaded");
+
+    std::vector<std::pair<LoadCompletionCallbackProc*, void*>> callbacks;
+    {
+        std::lock_guard _(callbackLock_);
+        extenderModule_ = handle;
+        callbacks.swap(completionCallbacks_);
+    }
+
+    for (auto const& [callback, userData] : callbacks) {
+        callback(handle, userData);
+    }
+
     return true;
+}
+
+void ScriptExtenderUpdater::AddCompletionCallback(LoadCompletionCallbackProc* callback, void* userData)
+{
+    if (callback == nullptr) return;
+
+    HMODULE loaded;
+    {
+        std::lock_guard _(callbackLock_);
+        loaded = extenderModule_;
+        if (loaded == NULL) {
+            completionCallbacks_.push_back({ callback, userData });
+            return;
+        }
+    }
+
+    callback(loaded, userData);
+}
+
+HMODULE ScriptExtenderUpdater::GetLoadedExtenderModule()
+{
+    std::lock_guard _(callbackLock_);
+    return extenderModule_;
 }
 
 void ScriptExtenderUpdater::Run()

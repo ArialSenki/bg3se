@@ -17,6 +17,7 @@
 #include <optional>
 #include <sstream>
 #include <vector>
+#include <mutex>
 
 #include <CoreLib/Base/Base.h>
 #include <CoreLib/Utils.h>
