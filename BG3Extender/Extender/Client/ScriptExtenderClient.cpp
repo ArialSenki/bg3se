@@ -357,7 +357,7 @@ void ScriptExtender::ShowVersionNumber()
     auto versionText = GetStaticSymbols().GetTranslatedStringRepository()->GetTranslatedString(rsh);
     if (versionText && !STDString(*versionText).contains("Script Extender")) {
         auto expandedVersion = STDString(*versionText) +
-            "\r\nScript Extender v" + STDString(std::to_string(CurrentVersion)) + " (MO2 Revamped fork, unofficial) loaded, built on " + BuildDate + ".";
+            "\r\nScript Extender v" + STDString(std::to_string(CurrentVersion)) + " (Unofficial Fork) loaded, built on " + BuildDate + ".";
         GetStaticSymbols().GetTranslatedStringRepository()->UpdateTranslatedString(rsh, expandedVersion);
     }
 }

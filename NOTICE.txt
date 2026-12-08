@@ -4,12 +4,12 @@ This package contains a modified version of the BG3 Script Extender by Norbyte
 (https://github.com/Norbyte/bg3se), (c) Norbyte, licensed under the MIT license
 with the Commons Clause v1.0 (see LICENSE.txt).
 
-It is an unofficial fork made for MO2 Revamped. It is not made, endorsed or
+It is an unofficial fork, made by MO2 Revamped. It is not made, endorsed or
 supported by Norbyte. Please report problems with it at
 https://github.com/ArialSenki/bg3se/issues, not to Norbyte or to mod authors.
 
 Based on: Script Extender v33, upstream commit 1fa0e10.
-Changes: every change is a separate commit after 1fa0e10 on the mo2-revamped
+Changes: every change is a separate commit after 1fa0e10 on the unofficial-fork
 branch of https://github.com/ArialSenki/bg3se. README.md lists them in short.
 
 The fork is free and may never be sold, as the Commons Clause requires.

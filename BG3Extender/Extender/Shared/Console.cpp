@@ -282,7 +282,7 @@ void DebugConsole::Create()
     INFO("******************************************************************************");
     INFO("");
     INFO("BG3Ext v%d built on %s", CurrentVersion, BuildDate);
-    INFO("MO2 Revamped fork (unofficial, based on Norbyte's SE). Report problems at https://github.com/ArialSenki/bg3se/issues");
+    INFO("Unofficial Fork of Norbyte's SE. Report problems at https://github.com/ArialSenki/bg3se/issues");
 
     consoleThread_ = new std::thread(&DebugConsole::ConsoleThread, this);
 }
