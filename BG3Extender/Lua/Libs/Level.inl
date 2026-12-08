@@ -153,7 +153,7 @@ AiGridLuaTile* GetTileDebugInfo(lua_State* L, glm::vec3 pos)
 
     auto worldPos = AiGrid::ToWorldPos(pos);
 
-    AiGridLuaTile& tile = gTestTile[State::FromLua(L)->IsClient() ? 1 : 0];
+    AiGridLuaTile& tile = gTestTile[State::FromLua(L)->GetContextType() == ContextType::Client ? 1 : 0];
     // No fields left over from the previous call when this tile has no data
     tile = AiGridLuaTile{};
     AiTilePos tilePos;
