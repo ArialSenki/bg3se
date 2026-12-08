@@ -7,6 +7,7 @@
 #include <Lua/Libs/Debug.inl>
 #include <Lua/Libs/Entity.inl>
 #include <Lua/Libs/IO.inl>
+#include <Lua/Libs/Internal.inl>
 #include <Lua/Libs/Json.inl>
 #include <Lua/Libs/Level.inl>
 #include <Lua/Libs/Localization.inl>
@@ -65,8 +66,6 @@ END_NS()
 
 BEGIN_NS(lua)
 
-void InitObjectProxyPropertyMaps();
-
 void RegisterSystemProxy(lua_State* L)
 {
     StackCheck _(L);
@@ -87,7 +86,7 @@ void RegisterConfig(lua_State* L)
     setfield(L, "PerfMessagesEnabled", gExtender->GetConfig().EnablePerfMessages);
     setfield(L, "ProfilerLoadCallbackErrorThreshold", gExtender->GetConfig().ProfilerLoadCallbackThreshold.Error);
 
-    if (State::FromLua(L)->IsClient()) {
+    if (State::FromLua(L)->GetContextType() == ContextType::Client) {
         setfield(L, "ProfilerCallbackErrorThreshold", gExtender->GetConfig().ProfilerClientCallbackThreshold.Error);
     } else {
         setfield(L, "ProfilerCallbackErrorThreshold", gExtender->GetConfig().ProfilerCallbackThreshold.Error);
@@ -124,6 +123,7 @@ void RegisterSharedLibraries()
     json::RegisterJsonLib();
     types::RegisterTypesLib();
     io::RegisterIOLib();
+    internal::RegisterInternalLib();
     loca::RegisterLocalizationLib();
     log::RegisterLogLib();
     math::RegisterMathLib();

@@ -1,11 +1,16 @@
 #include <Lua/Libs/Net.h>
 #include <Extender/Shared/ExtenderNet.h>
 
+#pragma warning(push)
+#pragma warning(disable:4267)
+#include <Extender/Shared/ExtenderProtocol.pb.h>
+#pragma warning(pop)
+
 /// <lua_module>Net</lua_module>
 BEGIN_NS(lua::net)
 
-NetworkRequestSystem::NetworkRequestSystem()
-    : eventQueue_("Network event")
+NetworkRequestSystem::NetworkRequestSystem(State& state)
+    : eventQueue_(state, "Network event")
 {}
 
 RequestId NetworkRequestSystem::CreateRequest(LuaDelegate<void(STDString, bool)>&& callback)
@@ -54,8 +59,8 @@ bg3se::net::ExtenderMessage* BuildMessage(lua_State* L, UserId userId, StringVie
     auto msg = networkMgr->GetFreeMessage(userId);
     if (msg != nullptr) {
         auto postMsg = msg->GetMessage().mutable_post_lua();
-        postMsg->set_channel_name(channel.data(), channel.size());
-        postMsg->set_payload(payload.data(), payload.size());
+        postMsg->set_channel_name(channel);
+        postMsg->set_payload(payload);
         if (moduleGuid) {
             postMsg->set_module(moduleGuid->ToString().c_str());
         }

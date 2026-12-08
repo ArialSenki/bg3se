@@ -4,11 +4,8 @@
 /// <lua_module>Utils</lua_module>
 BEGIN_NS(lua::utils)
 
-UserReturn Include(lua_State * L)
+UserReturn Include(lua_State* L, std::optional<StringView> modGuid, StringView fileName)
 {
-    auto modGuid = get<std::optional<STDString>>(L, 1);
-    auto fileName = get<STDString>(L, 2);
-
     bool replaceGlobals = lua_gettop(L) > 2 && !lua_isnil(L, 3);
     auto globalsIdx = lua_gettop(L) + 1;
 
@@ -175,20 +172,22 @@ Array<STDString> GetCommandLineParams()
 
 dlg::DialogManager* GetDialogManager(lua_State* L)
 {
-    if (gExtender->GetServer().IsInContext()) {
-        auto ds = State::FromLua(L)->GetEntitySystemHelpers()->GetSystem<esv::DialogSystem>();
+    if (State::FromLua(L)->GetContextType() == ContextType::Server) {
+        auto ds = State::FromLua(L)->GetEntitySystemHelpers().GetSystem<esv::DialogSystem>();
         return ds ? ds->GameInterface.DialogManager : nullptr;
     } else {
-        return nullptr;
+        // The client has its own manager, with its own copies of the dialogues
+        auto ts = State::FromLua(L)->GetEntitySystemHelpers().GetSystem<ecl::TimelineSystem>();
+        return ts ? ts->DialogManager : nullptr;
     }
 }
 
 UserReturn GetGameState(lua_State* L)
 {
-    if (gExtender->GetServer().IsInContext()) {
-        push(L, GetStaticSymbols().GetServerState());
-    } else {
+    if (State::FromLua(L)->GetContextType() == ContextType::Client) {
         push(L, GetStaticSymbols().GetClientState());
+    } else {
+        push(L, GetStaticSymbols().GetServerState());
     }
 
     return 1;

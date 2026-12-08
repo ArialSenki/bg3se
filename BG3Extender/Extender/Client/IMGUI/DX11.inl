@@ -2,6 +2,7 @@
 
 #include <GameDefinitions/Base/Base.h>
 #include <Extender/Client/IMGUI/Backends.h>
+#include <Extender/Client/IMGUI/TextureMirror.inl>
 #include <Extender/ScriptExtender.h>
 #include <CoreLib/Wrappers.h>
 #include <vulkan/vulkan.h>
@@ -138,6 +139,7 @@ public:
         if (!initialized_) return;
 
         IMGUI_DEBUG("DX11Backend::DestroyUI()");
+        mirroredTextures_.Destroy(&ImGui_ImplDX11_UpdateTexture);
         ImGui_ImplDX11_Shutdown();
         initialized_ = false;
         renderObjectsCreated_ = false;
@@ -148,31 +150,15 @@ public:
         curViewport_ = (curViewport_ + 1) % viewports_.size();
         GImGui->Viewports[0] = &viewports_[curViewport_].Viewport;
 
-        // The present hook draws with these objects on the render thread, so rebuilding them
-        // (font reload) takes the lock; normal frames don't (same approach as upstream 0e244492).
-        if (requestReloadFonts_ || !renderObjectsCreated_) {
-            std::lock_guard renderLock(renderObjectsLock_);
-
-            if (requestReloadFonts_) {
-                OPTICK_EVENT("InvalidateDeviceObjects", Optick::Category::Rendering);
-                IMGUI_DEBUG("Rebuilding font atlas");
-                renderObjectsCreated_ = false;
-                ImGui_ImplDX11_InvalidateDeviceObjects();
-                // The last frame's draw data still points at the released font texture
-                drawViewport_ = -1;
-                requestReloadFonts_ = false;
-                initializationFailed_ = false;
-            }
-
-            if (!initializationFailed_ && !renderObjectsCreated_) {
-                OPTICK_EVENT("CreateDeviceObjects", Optick::Category::Rendering);
-                IMGUI_DEBUG("Re-initializing DX11 render objects");
-                initializationFailed_ = !ImGui_ImplDX11_CreateDeviceObjects();
-                if (initializationFailed_) {
-                    ERR("Failed to initialize IMGUI DX11 backend!");
-                } else {
-                    renderObjectsCreated_ = true;
-                }
+        if (!renderObjectsCreated_ && !initializationFailed_) {
+            std::lock_guard _(globalResourceLock_);
+            OPTICK_EVENT("CreateDeviceObjects", Optick::Category::Rendering);
+            IMGUI_DEBUG("Re-initializing DX11 render objects");
+            initializationFailed_ = !ImGui_ImplDX11_CreateDeviceObjects();
+            if (initializationFailed_) {
+                ERR("Failed to initialize IMGUI DX11 backend!");
+            } else {
+                renderObjectsCreated_ = true;
             }
         }
 
@@ -184,6 +170,7 @@ public:
     void FinishFrame() override
     {
         OPTICK_EVENT(Optick::Category::Rendering);
+        std::lock_guard _(globalResourceLock_);
         auto& vp = viewports_[curViewport_].Viewport;
         auto& drawLists = viewports_[curViewport_].ClonedDrawLists;
 
@@ -201,6 +188,7 @@ public:
             drawLists.push_back(drawList);
         }
 
+        mirroredTextures_.Sync(vp.DrawDataP);
         drawViewport_ = curViewport_;
     }
 
@@ -212,11 +200,6 @@ public:
     bool IsInitialized() override
     {
         return initialized_;
-    }
-
-    void ReloadFonts() override
-    {
-        requestReloadFonts_ = true;
     }
 
     glm::ivec2 GetViewportSize() override
@@ -420,6 +403,7 @@ private:
         /* [in] */ UINT SyncInterval,
         /* [in] */ UINT Flags)
     {
+        std::lock_guard _(globalResourceLock_);
         if (pSwapChain != swapChain_
             || !initialized_
             || initializationFailed_
@@ -428,14 +412,10 @@ private:
             return;
         }
 
-        std::lock_guard renderLock(renderObjectsLock_);
-        // Checked again under the lock: a font reload may have released the objects meanwhile
-        auto drawViewport = drawViewport_;
-        if (!renderObjectsCreated_ || initializationFailed_ || drawViewport == -1) return;
-
-        auto& vp = viewports_[drawViewport].Viewport;
+        auto& vp = viewports_[drawViewport_].Viewport;
         if (!vp.DrawDataP.Valid) return;
 
+        mirroredTextures_.BeginRender();
         ImGui_ImplDX11_RenderDrawData(&vp.DrawDataP);
     }
 
@@ -458,10 +438,10 @@ private:
 
 
     IMGUIManager& ui_;
-    std::mutex renderObjectsLock_;
     std::array<ViewportInfo, 3> viewports_;
     int32_t drawViewport_{ -1 };
     int32_t curViewport_{ 0 };
+    TextureMirrorSet mirroredTextures_;
 
     IDXGIAdapter* adapter_{ nullptr };
     ID3D11DeviceContext* context_{ nullptr };
@@ -472,7 +452,7 @@ private:
     bool initialized_{ false };
     bool renderObjectsCreated_{ false };
     bool initializationFailed_{ false };
-    bool requestReloadFonts_{ false };
+    std::mutex globalResourceLock_;
     uint32_t width_{ 0 };
     uint32_t height_{ 0 };
 

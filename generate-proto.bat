@@ -1,6 +1,7 @@
 pushd .
 
-cd BG3Extender\Extender\Shared
-..\..\..\External\protoc\bin\protoc --cpp_out=. ExtenderProtocol.proto
+cd BG3Extender
+
+..\External\protoc\bin\protoc --cpp_out=. Extender\Shared\ExtenderProtocol.proto
 
 popd

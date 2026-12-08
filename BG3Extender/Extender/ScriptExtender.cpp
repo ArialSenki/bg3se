@@ -1,18 +1,27 @@
 #include "stdafx.h"
 #include <Extender/ScriptExtender.h>
+#include <Extender/Client/ExtensionStateClient.h>
+#include <Extender/Server/ExtensionStateServer.h>
 #include <Extender/Shared/Console.h>
-#include <Extender/Shared/ScriptHelpers.h>
 #include <GameDefinitions/Stats/Cache.h>
 #include "Version.h"
 #include "resource.h"
 #include <iomanip>
 #include <chrono>
 
+#pragma warning(push)
+#pragma warning(disable:4267)
+#include <Extender/Shared/ExtenderProtocol.pb.h>
+#pragma warning(pop)
+
+#include <Extender/Shared/API.inl>
 #include <Extender/Shared/UpdaterAPI.inl>
 #include <Extender/Shared/StatLoadOrderHelper.inl>
 #include <Extender/Shared/UserVariables.inl>
 #include <Extender/Shared/UseActions.inl>
 #include <Extender/Shared/VirtualTextures.inl>
+#include <Extender/Shared/FilesystemHelpers.inl>
+
 #if USE_OPTICK
 #include <optick_server.h>
 #endif
@@ -34,11 +43,15 @@ std::unique_ptr<ScriptExtender> gExtender;
 ScriptExtender::ScriptExtender()
     : server_(config_),
     client_(config_),
-    imgui_(client_.GetSDL())
+    imgui_(client_.GetSDL()),
+    api_(new APIHelpers())
 {
     gCoreLibPlatformInterface.GlobalConsole = new DebugConsole();
     gCoreLibPlatformInterface.GlobalConsole->SetPrettyOutput(true);
 }
+
+ScriptExtender::~ScriptExtender()
+{}
 
 void ScriptExtender::WarnIfOffline()
 {
@@ -232,12 +245,8 @@ void ScriptExtender::OnStatsLoadGuarded(stats::RPGStats__LoadProc* wrapped, stat
     statLoadOrderHelper_.OnLoadStarted();
     client_.LoadExtensionState(ExtensionStateContext::Load);
 
-    {
-        ecl::LuaClientPin lua(client_.GetExtensionState());
-        if (lua) {
-            lua->OnModuleLoadStarted();
-        }
-    }
+    lua::EmptyEventParams evt;
+    client_.GetExtensionState().ThrowEvent<ModuleLoadStartedEvent>(evt);
 
     {
         DisableCrashReporting _;
@@ -488,23 +497,26 @@ void ScriptExtender::ClearPathOverrides()
 }
 
 
-void ScriptExtender::AddPathOverride(STDString const & path, STDString const & overriddenPath)
+bool ScriptExtender::AddPathOverride(StringView path, StringView overriddenPath)
 {
-    // Both stay inside the game's Data folder: an override could otherwise make the game read
-    // any file on the disk (same check as Ext.IO file access; upstream d53e0a00 does the same)
-    if (!script::IsSafeRelativePath(path) || !script::IsSafeRelativePath(overriddenPath)) {
-        OsiError("Path override rejected (unsafe path): '" << path << "' -> '" << overriddenPath << "'");
-        return;
+    auto absolutePath = GetAndValidatePath(path, PathRootType::Data);
+    if (!absolutePath) {
+        OsiError("Source path invalid or unsafe: '" << path << "'");
+        return false;
     }
 
-    auto absolutePath = GetStaticSymbols().ToPath(path, PathRootType::Data);
-    auto absoluteOverriddenPath = GetStaticSymbols().ToPath(overriddenPath, PathRootType::Data);
+    auto absoluteOverriddenPath = GetAndValidatePath(overriddenPath, PathRootType::Data);
+    if (!absoluteOverriddenPath) {
+        OsiError("Destination path invalid or unsafe: '" << overriddenPath << "'");
+        return false;
+    }
 
     std::unique_lock lock(pathOverrideMutex_);
-    pathOverrides_.insert(std::make_pair(absolutePath, absoluteOverriddenPath));
+    pathOverrides_.insert(std::make_pair(*absolutePath, *absoluteOverriddenPath));
+    return true;
 }
 
-std::optional<STDString> ScriptExtender::GetPathOverride(STDString const & path)
+std::optional<STDString> ScriptExtender::GetPathOverride(StringView path)
 {
     auto absolutePath = GetStaticSymbols().ToPath(path, PathRootType::Data);
 
@@ -521,21 +533,17 @@ FileReader * ScriptExtender::OnFileReaderCreate(FileReader__CtorProc* next, File
 {
     if (!pathOverrides_.empty()) {
         std::shared_lock lock(pathOverrideMutex_);
-        auto it = pathOverrides_.find(path.Name);
+        auto it = pathOverrides_.find(path.FullPath);
         if (it != pathOverrides_.end()) {
-            DEBUG("FileReader path override: %s -> %s", path.Name.c_str(), it->second.c_str());
-            Path overriddenPath;
-            overriddenPath.Name = it->second;
-#if !defined(OSI_EOCAPP)
-            overriddenPath.Unknown = path->Unknown;
-#endif
+            DEBUG("FileReader path override: %s -> %s", path.FullPath.c_str(), it->second.c_str());
+            Path overriddenPath{ it->second };
             lock.unlock();
             return next(self, overriddenPath, type, unknown);
         }
     }
 
-    if (path.Name.size() > 4 
-        && memcmp(path.Name.data() + path.Name.size() - 4, ".txt", 4) == 0) {
+    if (path.FullPath.size() > 4
+        && memcmp(path.FullPath.data() + path.FullPath.size() - 4, ".txt", 4) == 0) {
         statLoadOrderHelper_.OnStatFileOpened(path);
     }
 
@@ -551,6 +559,7 @@ void ScriptExtender::PostStartup()
     // We need to initialize the function library here, as GlobalAllocator isn't available in Init().
     if (Libraries.PostStartupFindLibraries()) {
         lua::InitObjectProxyPropertyMaps();
+        lua::InitEventRegistry();
         TypeInformationRepository::GetInstance().Initialize();
         lua::RegisterLibraries();
         TypeInformationRepository::GetInstance().Finalize();

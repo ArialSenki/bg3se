@@ -28,7 +28,6 @@ public:
     virtual void UnregisterTexture(TextureOpaqueHandle opaqueHandle) = 0;
     virtual std::optional<ImTextureID> BindTexture(TextureOpaqueHandle opaqueHandle) = 0;
     virtual bool IsInitialized() = 0;
-    virtual void ReloadFonts() = 0;
     virtual glm::ivec2 GetViewportSize() = 0;
     // Changes when texture ids handed out by BindTexture stop being valid (the UI was rebuilt);
     // callers that keep an id bind the texture again when it changes.

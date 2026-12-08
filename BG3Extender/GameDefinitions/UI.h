@@ -1,6 +1,7 @@
 #pragma once
 
 #include <CoreLib/Base/Base.h>
+#include <Lua/LuaHelpers.h>
 
 #include <NsCore/BaseComponent.h>
 #include <NsCore/TypeClass.h>
@@ -33,8 +34,7 @@ struct GridLengthHelper
 };
 
 using LoadXamlProc = Ptr<BaseComponent>* (Ptr<BaseComponent>& ret, char const* path);
-// Member functions: this in rcx, the returned Point through a buffer in rdx, the point in r8.
-using Visual__PointConversionProc = Point* (Visual const* self, Point* result, Point const& point);
+using Visual__PointConversionProc = Point& (Visual const*, Point& rval, Point const& point);
 using Visual__TreeHelperHitTestProc = HitTestResult (Visual* visual, Point const& point);
 
 struct SymbolManagerInternals

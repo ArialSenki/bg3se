@@ -3,7 +3,6 @@
 #include <GameDefinitions/Base/Base.h>
 #include <GameDefinitions/Symbols.h>
 #include <GameDefinitions/Stats/Prototype.h>
-#include <Extender/Shared/ScriptHelpers.h>
 #include <Extender/ScriptExtender.h>
 
 #include <GameDefinitions/Stats/Functors.inl>
@@ -11,6 +10,7 @@
 #include <GameDefinitions/Stats/Cache.inl>
 #include <GameDefinitions/Stats/StatsObject.inl>
 #include <GameDefinitions/Stats/StatsObjectLua.inl>
+#include <GameDefinitions/Stats/StatsLua.inl>
 
 BEGIN_NS(stats)
 

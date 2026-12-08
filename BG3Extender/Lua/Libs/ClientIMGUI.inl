@@ -19,7 +19,12 @@ ImguiHandle NewWindow(lua_State* L, char const* name)
 
 void EnableDemo(lua_State* L, bool enabled)
 {
-    ClientState::FromLua(L)->IMGUI().EnableDemo(enabled);
+    WARN("EnableDemo() is deprecated, use ToggleDebugTools() instead");
+}
+
+void ToggleDebugTools(lua_State* L, GuiDebugToolFlags flags)
+{
+    ClientState::FromLua(L)->IMGUI().ToggleDebugTools(flags);
 }
 
 bool LoadFont(FixedString const& name, char const* path, float size)
@@ -53,17 +58,29 @@ glm::ivec2 GetViewportSize()
     return gExtender->IMGUI().GetViewportSize();
 }
 
+std::optional<glm::vec2> MeasureTextSize(StringView text, std::optional<FixedString> font, std::optional<float> size, std::optional<float> wrapWidth)
+{
+    if (!gExtender->IMGUI().WasUIInitialized()) {
+        ERR("MeasureTextSize() called before IMGUI was initialized!");
+        return {};
+    }
+
+    return gExtender->IMGUI().MeasureText(text, font.value_or(FixedString{}), size.value_or(0.0f), wrapWidth.value_or(0.0f));
+}
+
 void RegisterIMGUILib()
 {
     DECLARE_MODULE(IMGUI, Client)
     BEGIN_MODULE()
     MODULE_FUNCTION(NewWindow)
     MODULE_FUNCTION(EnableDemo)
+    MODULE_FUNCTION(ToggleDebugTools)
     MODULE_FUNCTION(LoadFont)
     MODULE_FUNCTION(SetScale)
     MODULE_FUNCTION(SetUIScaleMultiplier)
     MODULE_FUNCTION(SetFontScaleMultiplier)
     MODULE_FUNCTION(GetViewportSize)
+    MODULE_FUNCTION(MeasureTextSize)
     END_MODULE()
 }
 

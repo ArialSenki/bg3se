@@ -52,6 +52,7 @@
 - [Templates](#templates)
 - [Static Data](#static-data)
 - [Resources](#resources)
+  - [Resource Packages](#resource-packages)
 - [Level](#level)
 - [Math Library](#math)
 - [Engine Events](#engine-events)
@@ -1581,6 +1582,10 @@ Server and client filesystem helpers.
   Reads file contents. Returns `nil` if the file cannot be read.
 - `Ext.IO.SaveFile(path, content): boolean`
   Writes content to a file. Creates missing parent directories.
+- `Ext.IO.AppendFile(path, content): boolean`
+  Appends content to a file, creating it (and its missing parent directories) when needed.
+- `Ext.IO.FindFiles(path, glob, [context], [recursive], [checkPackedFiles]): string[]`
+  Lists the files in the folder `path` whose names match `glob` (e.g. `*.json`), as paths relative to that folder. `recursive` (default `false`) also searches its subfolders; `checkPackedFiles` (default `true`) also lists the files packed in `.pak` files. `context` is `user` (the default) or `data`. With `user`, `path` starts in the profile's folder (where `Mods` and `Script Extender` are) and may be empty, while `LoadFile` and `SaveFile` start in its `Script Extender` folder: a file found with `FindFiles("Script Extender/MyMod", "*.json")` is read with `LoadFile("MyMod/" .. name)`.
 - `Ext.IO.AddPathOverride(originalPath, newPath)`
   Redirects game file access from `originalPath` to `newPath`.
 - `Ext.IO.GetPathOverride(path): string?`
@@ -1790,6 +1795,10 @@ General utility helpers.
 - `Ext.Utils.IsValidHandle(handle): boolean`
 - `Ext.Utils.ProfileBegin(name)` / `Ext.Utils.ProfileEnd()`
 
+### Dialogues
+
+- `Ext.Utils.GetDialogManager(): DialogManager?` - the dialogue manager of the current context. The server and the client each have their own, with their own copies of the dialogues (`CachedDialogs`).
+
 
 <a id="audio"></a>
 ## Audio - `Ext.Audio`
@@ -1868,6 +1877,17 @@ Access to static game resources such as Races, Classes, and other UUID-based eng
 
 Common manager types include: `ClassDescription`, `Progression`, `Feat`, `Race`, `Background`, `God`, etc.
 
+### Loading resources
+
+- `Ext.StaticData.LoadResource(resourceGuid, bankType): Dialog?` - loads a resource the game only loads when it needs it, and holds a reference on it until `ReleaseResource` or until the Lua state is reset (scripts that need it after a reset load it again); calling it again while the reference is held returns the same object. Only `Dialog` is supported (other types raise an error): the dialogue is loaded into the dialogue manager of the current context (`Ext.Utils.GetDialogManager`), the way the game does before playing it. The client only loads the dialogues it plays; this gives it a copy of any other one.
+- `Ext.StaticData.ReleaseResource(resourceGuid, bankType): boolean` - releases the reference held by `LoadResource`, if it is still held; the game unloads the dialogue once nothing else uses it.
+
+```lua
+local dialog = Ext.StaticData.LoadResource("b5d2ec35-9852-8b1b-aba8-c404cc93ab32", "Dialog")
+-- ...
+Ext.StaticData.ReleaseResource("b5d2ec35-9852-8b1b-aba8-c404cc93ab32", "Dialog")
+```
+
 <a id="resources"></a>
 ## Resources - `Ext.Resource`
 
@@ -1875,10 +1895,66 @@ Access to visual resources including Meshes, Materials, and Textures, via resour
 
 ### Methods
 
-- `Ext.Resource.Get(resourceId, bankType)`
+- `Ext.Resource.Get(resourceId, bankType): ResourceResource?`
 - `Ext.Resource.GetAll(bankType): FixedString[]`
+- `Ext.Resource.GetPackages(): FixedString[]`
+- `Ext.Resource.GetPackageResources(packageName, [bankType]): FixedString[]`
+- `Ext.Resource.GetPackageResource(packageName, resourceId, [bankType]): ResourceResource?`
 
 Common bank types include `Visual`, `Material`, `Texture`, `Animation`, `Effect`, `Sound`, `Script`, etc.
+
+Resources are returned as their specific type (eg. `ResourceVisualResource` for `Visual` resources, `ResourceTextureResource` for `Texture` resources).
+
+<a id="resource-packages"></a>
+### Resource Packages
+
+Resources are loaded from resource packages. `Get` and `GetAll` search all loaded resources, while the package functions only look at the resources defined in a single package; this is useful for finding out where a resource was defined.
+Package names are based on the location of the package in the mod (eg. `GustavX/Assets/Characters/Dragonborn/Female_Armor`).
+
+#### Ext.Resource.GetPackages(): FixedString[]
+
+Returns the path of all loaded resource packages.
+
+Example:
+```lua
+for _, name in ipairs(Ext.Resource.GetPackages()) do
+    _P(name)
+end
+```
+
+#### Ext.Resource.GetPackageResources(packageName, [bankType]): FixedString[]
+
+Returns the GUID of all resources defined in the specified package.
+When the optional parameter `bankType` is specified, it'll only return resources of the specified type.
+If the package doesn't exist, an empty table is returned.
+
+Example:
+```lua
+local package = "GustavX/Assets/Characters/Dragonborn/Female_Armor"
+-- All resources in the package
+_D(Ext.Resource.GetPackageResources(package))
+-- Only the Visual resources in the package
+_D(Ext.Resource.GetPackageResources(package, "Visual"))
+```
+
+#### Ext.Resource.GetPackageResource(packageName, resourceId, [bankType]): Resource?
+
+Returns the specified resource from the package.
+Returns `nil` if the package doesn't exist, the package doesn't contain a resource with the specified GUID, or (when `bankType` is specified) the resource is not of the specified type.
+
+Example:
+```lua
+-- Find all packages that define the specified resource
+local function FindResourcePackages(resourceId)
+    local packages = {}
+    for _, name in ipairs(Ext.Resource.GetPackages()) do
+        if Ext.Resource.GetPackageResource(name, resourceId) ~= nil then
+            table.insert(packages, name)
+        end
+    end
+    return packages
+end
+```
 
 <a id="level"></a>
 ## Levels, Pathfinding & Physics - `Ext.Level`

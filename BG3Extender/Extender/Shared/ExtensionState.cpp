@@ -1,6 +1,7 @@
 #include <stdafx.h>
 #include <Extender/ScriptExtender.h>
 #include <Extender/Shared/ExtensionState.h>
+#include <Extender/Shared/API.h>
 #include <Extender/Version.h>
 #include <fstream>
 #include <CoreLib/JsonLibs.h>
@@ -31,10 +32,11 @@ namespace bg3se
         return lua::State::FromLua(L)->GetExtensionState();
     }
 
-    ExtensionStateBase::ExtensionStateBase(bool isServer)
-        : server_(isServer),
-        userVariables_(isServer, isServer ? (ecs::EntitySystemHelpersBase &)gExtender->GetServer().GetEntityHelpers() : gExtender->GetClient().GetEntityHelpers()),
-        modVariables_(isServer)
+    ExtensionStateBase::ExtensionStateBase(ContextType context)
+        : contextType_(context),
+        entityHelpers_(context == ContextType::Server ? (ecs::EntitySystemHelpersBase&)gExtender->GetServer().GetEntityHelpers() : gExtender->GetClient().GetEntityHelpers()),
+        userVariables_(context, entityHelpers_),
+        modVariables_(context)
     {}
 
     ExtensionStateBase::~ExtensionStateBase()
@@ -60,7 +62,7 @@ namespace bg3se
         for (auto const& mod : modManager->LoadOrderedModules) {
             auto dir = mod.Info.Directory;
             auto configFile = "Mods/" + dir + "/ScriptExtender/Config.json";
-            auto reader = GetStaticSymbols().MakeFileReader(configFile);
+            auto reader = GetStaticSymbols().MakeFileReader(configFile, PathRootType::Data);
 
             if (reader.IsLoaded()) {
                 ExtensionModConfig config;
@@ -253,34 +255,32 @@ namespace bg3se
 
     void ExtensionStateBase::OnModuleLoadStarted()
     {
-        LuaVirtualPin lua(*this);
-        if (lua) {
-            lua->OnModuleLoadStarted();
-        }
+        lua::EmptyEventParams params;
+        ThrowEvent<ModuleLoadStartedEvent>(params);
+    }
+
+    void ExtensionStateBase::OnStatsStructureLoaded()
+    {
+        lua::EmptyEventParams evt;
+        ThrowEvent<StatsStructureLoadedEvent>(evt);
     }
 
     void ExtensionStateBase::OnStatsLoaded()
     {
-        LuaVirtualPin lua(*this);
-        if (lua) {
-            lua->OnStatsLoaded();
-        }
+        lua::EmptyEventParams params;
+        ThrowEvent<StatsLoadedEvent>(params);
     }
 
     void ExtensionStateBase::OnModuleResume()
     {
-        LuaVirtualPin lua(*this);
-        if (lua) {
-            lua->OnModuleResume();
-        }
+        lua::EmptyEventParams params;
+        ThrowEvent<ModuleResumeEvent>(params);
     }
 
     void ExtensionStateBase::OnResetCompleted()
     {
-        LuaVirtualPin lua(*this);
-        if (lua) {
-            lua->OnResetCompleted();
-        }
+        lua::EmptyEventParams params;
+        ThrowEvent<ResetCompletedEvent>(params);
     }
 
     void ExtensionStateBase::OnUpdate(GameTime const& time)
@@ -352,9 +352,9 @@ namespace bg3se
         luaPostResetCallbacks_.push_back(callback);
     }
 
-    std::optional<STDString> ExtensionStateBase::ResolveModScriptPath(STDString const& modNameGuid, STDString const& fileName)
+    std::optional<STDString> ExtensionStateBase::ResolveModScriptPath(StringView modNameGuid, StringView fileName)
     {
-        auto mod = GetModManager()->FindModByNameGuid(modNameGuid.c_str());
+        auto mod = GetModManager()->FindModByNameGuid(modNameGuid.data());
         if (mod == nullptr) {
             OsiError("Mod does not exist or is not loaded: " << modNameGuid);
             return {};
@@ -363,7 +363,7 @@ namespace bg3se
         return ResolveModScriptPath(*mod, fileName);
     }
 
-    STDString ExtensionStateBase::ResolveModScriptPath(Module const& mod, STDString const& fileName)
+    STDString ExtensionStateBase::ResolveModScriptPath(Module const& mod, StringView fileName)
     {
         STDString path("Mods/");
         path += mod.Info.Directory;
@@ -372,31 +372,7 @@ namespace bg3se
         return path;
     }
 
-    std::optional<int> ExtensionStateBase::LuaLoadExternalFile(STDString const & path)
-    {
-        std::ifstream f(path.c_str(), std::ios::in | std::ios::binary);
-        if (!f.good()) {
-            OsiError("File does not exist: " << path);
-            return {};
-        }
-
-        f.seekg(0, std::ios::end);
-        auto length = f.tellg();
-        f.seekg(0, std::ios::beg);
-        STDString s((uint32_t)length, '\0');
-        f.read(s.data(), length);
-        f.close();
-
-        LuaVirtualPin lua(*this);
-        if (!lua) {
-            OsiErrorS("Called when the Lua VM has not been initialized!");
-            return {};
-        }
-
-        return lua->LoadScript(s, path);
-    }
-
-    std::optional<int> ExtensionStateBase::LuaLoadGameFile(FileReaderPin & reader, STDString const & scriptName, int globalsIdx)
+    std::optional<int> ExtensionStateBase::LuaLoadGameFile(FileReaderPin & reader, StringView scriptName, int globalsIdx)
     {
         if (!reader.IsLoaded()) {
             OsiErrorS("Attempted to load script from invalid file reader");
@@ -412,10 +388,16 @@ namespace bg3se
         return lua->LoadScript(reader.ToString(), scriptName, globalsIdx);
     }
 
-    std::optional<int> ExtensionStateBase::LuaLoadGameFile(STDString const & path, STDString const & scriptName, 
+    std::optional<int> ExtensionStateBase::LuaLoadGameFile(StringView path, StringView scriptName,
         bool warnOnError, int globalsIdx)
     {
-        auto reader = GetStaticSymbols().MakeFileReader(path);
+        auto fullPath = GetAndValidatePath(path, PathRootType::Data);
+        if (!fullPath) {
+            OsiError("Attempted to include file with invalid path: '" << path << "'");
+            return {};
+        }
+
+        auto reader = GetStaticSymbols().MakeFileReaderAbsolute(*fullPath);
         if (!reader.IsLoaded()) {
             if (warnOnError) {
                 OsiError("Script file could not be opened: " << path);
@@ -426,10 +408,10 @@ namespace bg3se
         return LuaLoadGameFile(reader, scriptName.empty() ? path : scriptName, globalsIdx);
     }
 
-    std::optional<int> ExtensionStateBase::LuaLoadModScript(STDString const & modNameGuid, STDString const & fileName, 
+    std::optional<int> ExtensionStateBase::LuaLoadModScript(StringView modNameGuid, StringView fileName,
         bool warnOnError, int globalsIdx)
     {
-        auto mod = GetModManager()->FindModByNameGuid(modNameGuid.c_str());
+        auto mod = GetModManager()->FindModByNameGuid(modNameGuid.data());
         if (mod == nullptr) {
             OsiError("Mod does not exist or is not loaded: " << modNameGuid);
             return {};
@@ -442,12 +424,13 @@ namespace bg3se
             // Strip GUID from end of dir
             scriptName = scriptName.substr(0, scriptName.length() - 37);
         }
-        scriptName += "/" + fileName;
+        scriptName += "/";
+        scriptName += fileName;
 
         return LuaLoadGameFile(path, scriptName, warnOnError, globalsIdx);
     }
 
-    std::optional<int> ExtensionStateBase::LuaLoadBuiltinFile(STDString const & path, bool warnOnError, int globalsIdx)
+    std::optional<int> ExtensionStateBase::LuaLoadBuiltinFile(StringView path, bool warnOnError, int globalsIdx)
     {
         auto file = gExtender->GetLuaBuiltinBundle().GetResource(path);
         if (!file) {
@@ -463,11 +446,12 @@ namespace bg3se
             return {};
         }
 
-        auto scriptName = STDString("builtin://") + path;
+        auto scriptName = STDString("builtin://");
+        scriptName += path;
         return lua->LoadScript(*file, scriptName, globalsIdx);
     }
 
-    std::optional<int> ExtensionStateBase::LuaLoadFile(STDString const & path, STDString const & scriptName, 
+    std::optional<int> ExtensionStateBase::LuaLoadFile(StringView path, StringView scriptName,
         bool warnOnError, int globalsIdx)
     {
         if (path.starts_with("builtin://")) {
@@ -483,10 +467,10 @@ namespace bg3se
         // Make sure that we won't get destroyed during startup/shutdown
         IncLuaRefs();
 
-        if (gExtender->GetClient().IsInContext()) {
-            gExtender->GetClient().UpdateClientProgress("Lua Init");
-        } else {
+        if (GetContextType() == ContextType::Server) {
             gExtender->GetClient().UpdateServerProgress("Lua Init");
+        } else {
+            gExtender->GetClient().UpdateClientProgress("Lua Init");
         }
 
         se_assert(LuaPendingDelete);
@@ -499,10 +483,12 @@ namespace bg3se
         ShutdownLuaState();
         DEBUG("LUA VM reset");
         InitializeLuaState();
+        gExtender->GetExternalAPI().OnLuaStateEvent(GetContextType(), bg3api::APILuaStateEvent::Loading, GetLua()->GetState());
 
         if (LuaPendingStartup) {
             LuaPendingStartup = false;
             BootstrapLua();
+            gExtender->GetExternalAPI().OnLuaStateEvent(GetContextType(), bg3api::APILuaStateEvent::Loaded, GetLua()->GetState());
         }
 
         for (auto const& cb : luaPostResetCallbacks_) {
@@ -535,7 +521,7 @@ namespace bg3se
             return;
         }
 
-        lua::Restriction restriction(*lua, lua::State::RestrictAll);
+        lua::Restriction restriction(*lua, lua::RestrictionFlag::All);
 
         auto console = gCoreLibPlatformInterface.GlobalConsole;
         bool isClient = gExtender->GetClient().IsInContext();

@@ -41,14 +41,14 @@ namespace bg3se
 
         static ExtensionStateBase& FromLua(lua_State* L);
 
-        ExtensionStateBase(bool isServer);
+        ExtensionStateBase(ContextType context);
         virtual ~ExtensionStateBase();
 
         virtual void Reset();
-        virtual lua::State * GetLua() = 0;
-        virtual ModManager * GetModManager() = 0;
-        virtual LevelManager* GetLevelManager() = 0;
-        virtual char const * GetBootstrapFileName() = 0;
+        virtual lua::State * GetLua() const = 0;
+        virtual ModManager * GetModManager() const  = 0;
+        virtual LevelManager* GetLevelManager() const  = 0;
+        virtual char const * GetBootstrapFileName() const  = 0;
 
         void LoadConfigs();
         bool LoadConfig(Module const & mod, STDString const & configText, ExtensionModConfig & config);
@@ -74,9 +74,19 @@ namespace bg3se
             return time_;
         }
 
+        inline lua::State* GetLuaIfReachable() const
+        {
+            if (!LuaPendingDelete) {
+                return GetLua();
+            } else {
+                return nullptr;
+            }
+        }
+
         virtual void OnGameSessionLoading();
         virtual void OnGameSessionLoaded();
         void OnModuleLoadStarted();
+        void OnStatsStructureLoaded();
         void OnStatsLoaded();
         void OnModuleResume();
         void OnResetCompleted();
@@ -94,21 +104,25 @@ namespace bg3se
         void RequestLuaReset(bool startup);
         void AddPostResetCallback(PostResetCallback callback);
 
-        std::optional<STDString> ResolveModScriptPath(STDString const& modNameGuid, STDString const& fileName);
-        STDString ResolveModScriptPath(Module const& mod, STDString const& fileName);
+        std::optional<STDString> ResolveModScriptPath(StringView modNameGuid, StringView fileName);
+        STDString ResolveModScriptPath(Module const& mod, StringView fileName);
 
-        std::optional<int> LuaLoadExternalFile(STDString const & path);
-        std::optional<int> LuaLoadGameFile(FileReaderPin & reader, STDString const & scriptName, int globalsIdx = 0);
-        std::optional<int> LuaLoadGameFile(STDString const & path, STDString const & scriptName, 
+        std::optional<int> LuaLoadGameFile(FileReaderPin & reader, StringView scriptName, int globalsIdx = 0);
+        std::optional<int> LuaLoadGameFile(StringView path, StringView scriptName,
             bool warnOnError = true, int globalsIdx = 0);
-        std::optional<int> LuaLoadModScript(STDString const & modNameGuid, STDString const & fileName, 
+        std::optional<int> LuaLoadModScript(StringView modNameGuid, StringView fileName,
             bool warnOnError = true, int globalsIdx = 0);
-        std::optional<int> LuaLoadBuiltinFile(STDString const& fileName, bool warnOnError = true, int globalsIdx = 0);
-        std::optional<int> LuaLoadFile(STDString const& path, STDString const& scriptName, bool warnOnError = true, int globalsIdx = 0);
+        std::optional<int> LuaLoadBuiltinFile(StringView fileName, bool warnOnError = true, int globalsIdx = 0);
+        std::optional<int> LuaLoadFile(StringView path, StringView scriptName, bool warnOnError = true, int globalsIdx = 0);
 
         inline std::unordered_map<FixedString, ExtensionModConfig> const& GetConfigs() const
         {
             return modConfigs_;
+        }
+
+        inline ecs::EntitySystemHelpersBase& GetEntitySystemHelpers()
+        {
+            return entityHelpers_;
         }
 
         inline UserVariableManager& GetUserVariables()
@@ -121,14 +135,34 @@ namespace bg3se
             return modVariables_;
         }
 
+        inline lua::EventSubscriberHints& GetEventHints()
+        {
+            return eventHints_;
+        }
+
         inline uint32_t GetEnterCount() const
         {
             return luaRefs_;
         }
 
-        inline bool IsServer() const
+        inline ContextType GetContextType() const
         {
-            return server_;
+            return contextType_;
+        }
+
+        template <class TEvent>
+        lua::EventResult ThrowEvent(typename TEvent::ParamsType& evt, std::optional<bool> canPreventAction = {})
+        {
+            static_assert(IsEvent<TEvent>, "Event not registered with the event manager");
+
+            if (eventHints_.ShouldThrowEvent(EventID<TEvent>)) {
+                LuaVirtualPin lua(this);
+                if (lua) {
+                    return lua->ThrowEvent<typename TEvent::ParamsType>(EventID<TEvent>, evt, canPreventAction);
+                }
+            }
+
+            return lua::EventResult::Skipped;
         }
 
         static std::unordered_set<std::string_view> sAllFeatureFlags;
@@ -146,13 +180,16 @@ namespace bg3se
         bool LuaPendingDelete{ false };
         bool LuaPendingStartup{ false };
         bool StatLoadTriggered{ false };
-        bool server_{ false };
+        ContextType contextType_;
         ExtensionStateContext context_{ ExtensionStateContext::Uninitialized };
         ExtensionStateContext nextContext_{ ExtensionStateContext::Uninitialized };
 
+        ecs::EntitySystemHelpersBase& entityHelpers_;
         UserVariableManager userVariables_;
         ModVariableManager modVariables_;
         GameTime time_;
+
+        lua::EventSubscriberHints eventHints_;
 
         void LuaResetInternal();
         virtual void ShutdownLuaState() = 0;
@@ -228,14 +265,14 @@ namespace bg3se
         inline LuaStatePin(T & state)
             : state_(state)
         {
-            se_assert((state_.IsServer() ? ContextType::Server : ContextType::Client) == GetCurrentContextType());
+            se_assert(state_.GetContextType() == GetCurrentContextType());
             state_.IncLuaRefs();
         }
 
         inline ~LuaStatePin()
         {
             state_.DecLuaRefs(true);
-            se_assert((state_.IsServer() ? ContextType::Server : ContextType::Client) == GetCurrentContextType());
+            se_assert(state_.GetContextType() == GetCurrentContextType());
         }
 
         LuaStatePin(LuaStatePin const& state) = delete;

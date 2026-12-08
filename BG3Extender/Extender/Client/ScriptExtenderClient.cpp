@@ -1,7 +1,9 @@
 #include <stdafx.h>
+#include <Extender/Client/ExtensionStateClient.h>
 #include <Extender/Client/ScriptExtenderClient.h>
 #include <GameDefinitions/Stats/Cache.h>
 #include <Extender/ScriptExtender.h>
+#include <Extender/Shared/ExtensionState.h>
 #include <Extender/Version.h>
 #include <shlwapi.h>
 
@@ -63,6 +65,9 @@ ScriptExtender::ScriptExtender(ExtenderConfig& config)
     config_(config)
 {
 }
+
+ScriptExtender::~ScriptExtender()
+{}
 
 void ScriptExtender::Initialize()
 {
@@ -132,17 +137,16 @@ bool IsLoadingState(GameState state)
 // Undo "ModCrashSanityCheck" mechanism that disables mods on an unclean exit
 void CleanupSanityCheck()
 {
-    auto path = GetStaticSymbols().ToPath("ModCrashSanityCheck", PathRootType::UserProfile);
-    auto pathw = FromUTF8(path);
-    if (PathIsDirectoryW(pathw.c_str())) {
-        RemoveDirectoryW(pathw.c_str());
+    auto path = FromUTF8(GetStaticSymbols().ToPath("ModCrashSanityCheck", PathRootType::UserProfile));
+    if (PathIsDirectoryW(path.c_str())) {
+        RemoveDirectoryW(path.c_str());
         INFO("Removed ModCrashSanityCheck");
     }
 }
 
 void ScriptExtender::OnGameStateChanged(GameState fromState, GameState toState)
 {
-    if (gExtender->GetConfig().SendCrashReports) {
+    if (config_.SendCrashReports) {
         // We need to initialize the crash reporter after the game engine has started,
         // otherwise the game will overwrite the top level exception filter
         InitCrashReporting();
@@ -164,7 +168,7 @@ void ScriptExtender::OnGameStateChanged(GameState fromState, GameState toState)
 
     if ((toState == GameState::InitMenu || toState == GameState::StartLoading)
         && !gExtender->GetLibraryManager().CriticalInitializationFailed()
-        && gExtender->GetConfig().InsanityCheck) {
+        && config_.InsanityCheck) {
         CleanupSanityCheck();
     }
 
@@ -234,7 +238,7 @@ void ScriptExtender::OnGameStateChanged(GameState fromState, GameState toState)
             gExtender->GetLibraryManager().ShowStartupError(STDString(*error), false, false);
         } else {
             #if defined(SE_IS_DEVELOPER_BUILD) && defined(NDEBUG)
-            if (!gExtender->GetConfig().DeveloperMode) {
+            if (!config_.DeveloperMode) {
                 gExtender->GetLibraryManager().ShowStartupError("This is an experimental version of the Script Extender meant for development use; things may frequently break here. It is recommended to switch back to the Release version unless you know what you are doing!", false, false);
             }
             #endif
@@ -273,10 +277,11 @@ void ScriptExtender::OnGameStateChanged(GameState fromState, GameState toState)
     }
 
     if (extensionState_) {
-        LuaClientPin lua(*extensionState_);
-        if (lua) {
-            lua->OnGameStateChanged(fromState, toState);
-        }
+        ecl::lua::GameStateChangedEventParams params{
+            .FromState = fromState,
+            .ToState = toState
+        };
+        extensionState_->ThrowEvent<ClientGameStateChangedEvent>(params);
     }
 }
 

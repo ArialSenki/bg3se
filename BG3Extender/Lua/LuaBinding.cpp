@@ -1,6 +1,9 @@
 #include <stdafx.h>
 #include <Extender/ScriptExtender.h>
+#include <Extender/Server/ExtensionStateServer.h>
+#include <Extender/Client/ExtensionStateClient.h>
 #include <GameDefinitions/RootTemplates.h>
+#include <GameDefinitions/Ai.h>
 #include <Lua/LuaBinding.h>
 #include "resource.h"
 #include <fstream>
@@ -27,6 +30,11 @@ void nse_lua_report_handled_error(lua_State* L)
 }
 
 BEGIN_NS(lua)
+
+LifetimeHandle GetCurrentLifetime(lua_State* L)
+{
+    return State::GetExtra(L)->CurrentLifetime;
+}
 
 void push(lua_State* L, EntityHandle const& h)
 {
@@ -73,7 +81,7 @@ void push(lua_State* L, TypeInformationRef const& v)
     }
 }
 
-void push(lua_State* L, stats::ConditionId const& h)
+void push(lua_State* L, bg3se::stats::ConditionId const& h)
 {
     auto val = h.Get();
     if (val) {
@@ -142,11 +150,10 @@ void EnterVMCheck(lua_State* L)
     auto ctx = GetCurrentContextType();
     se_assert(ctx != ContextType::None);
 
+    ExtensionStateBase::FromLua(L).EnteredCheck();
     if (ctx == ContextType::Server) {
-        if (gExtender->GetServer().HasExtensionState()) gExtender->GetServer().GetExtensionState().EnteredCheck();
         se_assert(DebugServerVM != nullptr && DebugServerVM == L->l_G);
     } else {
-        if (gExtender->GetClient().HasExtensionState()) gExtender->GetClient().GetExtensionState().EnteredCheck();
         se_assert(DebugClientVM != nullptr && DebugClientVM == L->l_G);
     }
 }
@@ -364,11 +371,6 @@ void* LuaAlloc(void* ud, void* ptr, size_t osize, size_t nsize)
     }
 }
 
-LifetimeHandle GetCurrentLifetime(lua_State* L)
-{
-    return State::GetExtra(L)->CurrentLifetime;
-}
-
 LuaStateWrapper::LuaStateWrapper(ExtensionStateBase& state)
 {
     L = lua_newstate(LuaAlloc, this);
@@ -483,18 +485,22 @@ VMCallEntry::VMCallEntry(State* state, int stackDelta)
 VMCallEntry::~VMCallEntry()
 {}
 
-State::State(ExtensionStateBase& state, uint32_t generationId, bool isServer)
+State::State(ExtensionStateBase& state, uint32_t generationId, ContextType context)
     : L(state),
+    contextType_(context),
     generationId_(generationId),
     state_(state),
+    entityHelpers_(state.GetEntitySystemHelpers()),
     lifetimeStack_(lifetimePool_),
     globals_(L.L),
-    variableManager_(isServer ? gExtender->GetServer().GetExtensionState().GetUserVariables() : gExtender->GetClient().GetExtensionState().GetUserVariables(), isServer),
-    modVariableManager_(isServer ? gExtender->GetServer().GetExtensionState().GetModVariables() : gExtender->GetClient().GetExtensionState().GetModVariables(), isServer),
+    variableManager_(*this, state.GetUserVariables(), context),
+    modVariableManager_(*this, state.GetModVariables(), context),
     entityHooks_(*this),
     systemHooks_(*this),
-    timers_(*this, isServer),
-    pathfinding_(*state_.GetLevelManager())
+    timers_(*this, context),
+    pathfinding_(*this, *state_.GetLevelManager()),
+    networkRequests_(*this),
+    guidResourceHelpers_(*this)
 {
     GetExtra(L.L)->State = this;
     GetExtra(L.L)->CurrentLifetime = LifetimeHandle{};
@@ -504,6 +510,17 @@ State::State(ExtensionStateBase& state, uint32_t generationId, bool isServer)
 State::~State()
 {}
 
+
+lua::EventSubscriberHints& State::GetEventHints()
+{
+    return state_.GetEventHints();
+}
+
+ecs::EntityWorld* State::GetEntityWorld() const
+{
+    return entityHelpers_.GetEntityWorld();
+}
+
 void State::Initialize()
 {
     entityHooks_.BindECS();
@@ -512,11 +529,15 @@ void State::Initialize()
 
 void State::Shutdown()
 {
+    res::ReleaseHeldDialogs(L);
+
     variableManager_.Invalidate();
     modVariableManager_.Invalidate();
 
-    GetEntitySystemHelpers()->GetTracer().StopTracing();
-    GetEntitySystemHelpers()->GetTracer().GetLog().Clear();
+    GetEntitySystemHelpers().GetTracer().StopTracing();
+    GetEntitySystemHelpers().GetTracer().GetLog().Clear();
+
+    state_.GetEventHints().DeactivateAll();
 }
 
 LifetimeHandle State::GetCurrentLifetime()
@@ -534,7 +555,7 @@ LifetimeHandle State::GetCurrentLifetime()
 void State::LoadBootstrap(STDString const& path, STDString const& modTable)
 {
     OPTICK_EVENT(Optick::Category::IO);
-    CallExt("_LoadBootstrap", RestrictAll, path, modTable);
+    CallExt("_LoadBootstrap", RestrictionFlag::All, path, modTable);
 }
 
 void State::FinishStartup()
@@ -569,12 +590,12 @@ void State::OpenLibs()
 #endif
 }
 
-std::optional<int> State::LoadScript(STDString const & script, STDString const & name, int globalsIdx)
+std::optional<int> State::LoadScript(StringView script, StringView name, int globalsIdx)
 {
     int top = lua_gettop(L);
 
     /* Load the file containing the script we are going to run */
-    int status = luaL_loadbufferx(L, script.c_str(), script.size(), name.c_str(), "text");
+    int status = luaL_loadbufferx(L, script.data(), script.size(), name.data(), "text");
     if (status != LUA_OK) {
         LuaError("Failed to parse script: " << bg3se::lua::ErrorString(L));
         lua_pop(L, 1);  /* pop error message from the stack */
@@ -603,32 +624,14 @@ std::optional<int> State::LoadScript(STDString const & script, STDString const &
 
 void State::OnGameSessionLoading()
 {
-    EmptyEvent params;
-    ThrowEvent("SessionLoading", params, false, RestrictAll | ScopeSessionLoad);
+    lua::EmptyEventParams params;
+    ThrowEvent<SessionLoadingEvent>(params);
 }
 
 void State::OnGameSessionLoaded()
 {
-    EmptyEvent params;
-    ThrowEvent("SessionLoaded", params, false, RestrictAll);
-}
-
-void State::OnModuleLoadStarted()
-{
-    EmptyEvent params;
-    ThrowEvent("ModuleLoadStarted", params, false, RestrictAll | ScopeModulePreLoad);
-}
-
-void State::OnStatsLoaded()
-{
-    EmptyEvent params;
-    ThrowEvent("StatsLoaded", params, false, RestrictAll | ScopeModuleLoad);
-}
-
-void State::OnModuleResume()
-{
-    EmptyEvent params;
-    ThrowEvent("ModuleResume", params, false, RestrictAll | ScopeModuleResume);
+    lua::EmptyEventParams params;
+    ThrowEvent<SessionLoadedEvent>(params);
 }
 
 void State::OnLevelLoading()
@@ -639,16 +642,10 @@ void State::OnLevelLoading()
     pathfinding_.Clear();
 }
 
-void State::OnResetCompleted()
-{
-    EmptyEvent params;
-    ThrowEvent("ResetCompleted", params, false, 0);
-}
-
 void State::OnShutdown()
 {
-    EmptyEvent params;
-    ThrowEvent("Shutdown", params, false, 0);
+    EmptyEventParams params;
+    ThrowEvent<ShutdownEvent>(params);
 }
 
 void State::OnUpdate(GameTime const& time)
@@ -657,8 +654,8 @@ void State::OnUpdate(GameTime const& time)
     pathfinding_.Update();
     networkRequests_.Update();
 
-    TickEvent params{ .Time = time };
-    ThrowEvent("Tick", params, false, 0);
+    TickEventParams params{ .Time = time };
+    ThrowEvent<TickEvent>(params);
 
     {
         OPTICK_EVENT("GC");
@@ -672,12 +669,6 @@ void State::OnUpdate(GameTime const& time)
     }
 }
 
-void State::OnStatsStructureLoaded()
-{
-    EmptyEvent params;
-    ThrowEvent("StatsStructureLoaded", params, false, 0);
-}
-
 void State::OnNetMessageReceived(StringView channel, StringView payload, StringView moduleUuid, int32_t requestId,
     int32_t replyId, UserId userId, bool binary)
 {
@@ -686,7 +677,7 @@ void State::OnNetMessageReceived(StringView channel, StringView payload, StringV
         return;
     }
 
-    NetMessageEvent params {
+    NetMessageEventParams params {
         .Channel = channel,
         .Payload = payload,
         .Module = !moduleUuid.empty() ? Guid::Parse(moduleUuid) : std::optional<Guid>{},
@@ -696,9 +687,9 @@ void State::OnNetMessageReceived(StringView channel, StringView payload, StringV
     };
     if (!params.RequestId && !params.Module) {
         // Only dispatch legacy network messages through the old NetMessage event
-        ThrowEvent("NetMessage", params);
+        ThrowEvent<NetMessageEvent>(params);
     } else {
-        ThrowEvent("NetModMessage", params);
+        ThrowEvent<NetModMessageEvent>(params);
     }
 }
 
@@ -707,19 +698,20 @@ void State::OnFindPath(AiGrid* self, AiPathId pathId)
     auto path = self->PathMap.get_or_default(pathId);
     if (!path || path->SearchStarted) return;
 
-    FindPathEvent params;
-    params.Path = path;
-    ThrowEvent("FindPath", params);
+    FindPathEventParams params{
+        .Path = path
+    };
+    ThrowEvent<FindPathEvent>(params);
 }
 
-EventResult State::DispatchEvent(EventBase& evt, char const* eventName, bool canPreventAction, uint32_t restrictions)
+EventResult State::DispatchEvent(EventBase& evt, FixedString const& eventName, bool canPreventAction, RestrictionFlag restrictions)
 {
-    OPTICK_SCRIPT_EVENT(eventName, "", 0);
+    OPTICK_SCRIPT_EVENT(eventName.GetString(), "", 0);
     auto stackSize = lua_gettop(L) - 2;
 
     try {
         Restriction restriction(*this, restrictions);
-        evt.Name = FixedString(eventName);
+        evt.Name = eventName;
         evt.CanPreventAction = canPreventAction;
 
         if (!CheckedCall(L, 1, "_ThrowEvent")) {

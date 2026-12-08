@@ -12,7 +12,7 @@
 #include <Extender/Shared/Hooks.h>
 #include <Extender/Shared/UpdaterAPI.h>
 #include <Lua/Shared/LuaBundle.h>
-#include <Lua/Shared/Proxies/LuaCppClass.h>
+#include <Lua/Shared/Proxies/LuaCppPropertyMapManager.h>
 #include <GameHooks/OsirisWrappers.h>
 #include <GameHooks/DataLibraries.h>
 #include <GameHooks/EngineHooks.h>
@@ -20,7 +20,6 @@
 #include <thread>
 #include <mutex>
 #include <shared_mutex>
-#include <ppl.h>
 
 namespace bg3se {
 
@@ -29,6 +28,7 @@ class ScriptExtender
 {
 public:
     ScriptExtender();
+    ~ScriptExtender();
 
     void Initialize();
     void PostStartup();
@@ -129,14 +129,19 @@ public:
         return updaterApi_;
     }
 
+    inline APIHelpers& GetExternalAPI()
+    {
+        return *api_;
+    }
+
     inline uint32_t CreateGenerationId()
     {
         return nextGenerationId_.fetch_add(1);
     }
 
     void ClearPathOverrides();
-    void AddPathOverride(STDString const & path, STDString const & overriddenPath);
-    std::optional<STDString> GetPathOverride(STDString const& path);
+    bool AddPathOverride(StringView path, StringView overriddenPath);
+    std::optional<STDString> GetPathOverride(StringView path);
 
     std::wstring MakeLogFilePath(std::wstring const& Type, std::wstring const& Extension);
     void InitRuntimeLogging();
@@ -167,6 +172,7 @@ private:
     UseActionHelpers useActions_;
     extui::IMGUIManager imgui_;
     UpdaterAPIHelpers updaterApi_;
+    std::unique_ptr<APIHelpers> api_;
     std::atomic<uint32_t> nextGenerationId_{ 1 };
 
     ExtenderConfig config_;
