@@ -1193,7 +1193,7 @@ CachedUserVariable* CachedUserVariableManager::PutCache(EntityHandle entity, Fix
         flushQueue_.push_back(FlushRequest{
             .Entity = entity,
             .Variable = key,
-            .Proto = &proto
+            .Proto = proto
         });
     }
 
@@ -1321,7 +1321,7 @@ void CachedUserVariableManager::Flush()
                 USER_VAR_DBG("Flush cached var %016llx/%s", req.Entity.Handle, req.Variable.GetString());
                 auto userVar = var->ToUserVariable(lua->GetState());
                 userVar.Dirty = true;
-                global_.Set(entityGuid, req.Variable, *req.Proto, std::move(userVar));
+                global_.Set(entityGuid, req.Variable, req.Proto, std::move(userVar));
                 var->Dirty = false;
             }
         }
@@ -1411,7 +1411,7 @@ CachedUserVariable* CachedModVariableManager::PutCache(uint32_t modIndex, FixedS
         flushQueue_.push_back(FlushRequest{
             .ModIndex = modIndex,
             .Variable = key,
-            .Proto = &proto
+            .Proto = proto
         });
     }
 
@@ -1530,7 +1530,7 @@ void CachedModVariableManager::Flush()
                 USER_VAR_DBG("Flush cached mod var %d/%s", req.ModIndex, req.Variable.GetString());
                 auto userVar = var->ToUserVariable(lua->GetState());
                 userVar.Dirty = true;
-                global_.Set(modUuid, req.Variable, *req.Proto, std::move(userVar));
+                global_.Set(modUuid, req.Variable, req.Proto, std::move(userVar));
                 var->Dirty = false;
             }
         }
