@@ -540,7 +540,7 @@ public:
     static std::wstring CreateReportFile(std::wstring const& dumpPath, bool dumpWritten)
     {
         std::string report = "Script Extender crash report\r\n"
-            "Unofficial Fork of Norbyte's SE v33. Report it at https://github.com/ArialSenki/bg3se/issues, not to Norbyte.\r\n\r\n";
+            "Unofficial Fork of Norbyte's SE. Report it at https://github.com/ArialSenki/bg3se/issues, not to Norbyte.\r\n\r\n";
         report += "Extender version: " RES_DLL_VERSION_STRING " (" SE_BUILD_CHANNEL "), built on ";
         report += BuildDate;
         report += "\r\n";

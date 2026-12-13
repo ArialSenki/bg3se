@@ -1,4 +1,5 @@
 #include "stdafx.h"
+#include "resource.h"
 #include <Extender/Shared/DWriteWrapper.h>
 #include <Extender/Shared/ExtenderConfig.h>
 #include <Extender/ScriptExtender.h>
@@ -63,7 +64,7 @@ void SetupScriptExtender(HMODULE hModule)
     }
 
     gCoreLibPlatformInterface.GlobalConsole->Section("Startup");
-    INFO("Script Extender v33, Unofficial Fork of Norbyte's SE. Problems: https://github.com/ArialSenki/bg3se/issues");
+    INFO("Script Extender v" RES_DLL_VERSION_STRING ", Unofficial Fork of Norbyte's SE. Problems: https://github.com/ArialSenki/bg3se/issues");
 
     if (config.DebugFlags == 0) {
         // Disabled: DF_FunctionList, DF_NodeList ,DF_LogSuccessfulFacts, DF_LogFailedFacts, DB_LogFactFailures, DF_DumpDatabases, DF_DebugFacts, DF_LogRuleFailures
