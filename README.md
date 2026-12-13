@@ -43,6 +43,7 @@ Settings are read from `ScriptExtenderSettings.json` next to the game exe.
 | Variable | Type | Default | Description |
 |--|--|--|--|
 | CreateConsole | Boolean | false | Opens the extender console window. |
+| ConsoleQuickEdit | Boolean | false | Lets you select and copy console text by clicking and dragging (QuickEdit). The game freezes while text is selected; press Esc or Enter to continue. |
 | VerboseLog | Boolean | false | Writes the extender's internal trace (script paths, Lua resets, network handshake) to the log. |
 | EnableLogging | Boolean | false | Logs Osiris activity (rule evaluation, queries, etc.) to a file. |
 | LogRuntime | Boolean | false | Logs the extender console and script output to a file. |

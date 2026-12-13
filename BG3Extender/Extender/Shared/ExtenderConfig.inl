@@ -13,6 +13,7 @@ void ApplyConfig(ExtenderConfig& config, Document& root)
 {
     ConfigGet(root, "CreateConsole", config.CreateConsole);
     ConfigGet(root, "DefaultToClientConsole", config.DefaultToClientConsole);
+    ConfigGet(root, "ConsoleQuickEdit", config.ConsoleQuickEdit);
     ConfigGet(root, "EnableLogging", config.EnableLogging);
     ConfigGet(root, "LogCompile", config.LogCompile);
     ConfigGet(root, "LogFailedCompile", config.LogFailedCompile);

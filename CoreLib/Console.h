@@ -42,6 +42,9 @@ public:
     void SetPrettyOutput(bool enabled);
     // Debug-level lines (internal trace) are dropped unless enabled (VerboseLog / DeveloperMode).
     inline void SetDebugOutput(bool enabled) { debugOutput_ = enabled; }
+    // Selecting text by clicking and dragging in the console window; off by default because
+    // the game freezes while something is selected. Must be set before Create().
+    inline void SetQuickEdit(bool enabled) { quickEdit_ = enabled; }
     // Prints a "==== Title ====" separator line (console and log file only).
     void Section(char const* title);
     inline uint32_t ErrorCount() const { return errors_.load(std::memory_order_relaxed); }
@@ -55,6 +58,7 @@ public:
 protected:
     bool prettyOutput_{ false };
     bool debugOutput_{ true };
+    bool quickEdit_{ false };
     std::atomic<uint32_t> errors_{ 0 };
     std::atomic<uint32_t> warnings_{ 0 };
     std::mutex printMutex_;

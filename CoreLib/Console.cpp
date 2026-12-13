@@ -250,7 +250,8 @@ void Console::Create()
 
     // A click in the console window starts a selection (QuickEdit) and, while it
     // lasts, every write to the console blocks: the game's start froze until the
-    // user pressed Esc. Selecting stays possible from the window menu (Edit > Mark).
+    // user pressed Esc. Selecting stays possible from the window menu (Edit > Mark), and
+    // the ConsoleQuickEdit setting turns QuickEdit back on.
     // A launcher may have started the game with its std handles redirected (pipes); AllocConsole
     // keeps those, so the mode changes, colors and console input would go to the pipe.
     // Point the std handles at the new console in that case.
@@ -269,7 +270,11 @@ void Console::Create()
     if (GetConsoleMode(hStdin, &inputMode)) {
         // Without QuickEdit, mouse input would send the wheel to the input buffer
         // instead of scrolling the window; the console only reads lines.
-        SetConsoleMode(hStdin, (inputMode & ~(ENABLE_QUICK_EDIT_MODE | ENABLE_MOUSE_INPUT)) | ENABLE_EXTENDED_FLAGS);
+        inputMode = (inputMode & ~(ENABLE_QUICK_EDIT_MODE | ENABLE_MOUSE_INPUT)) | ENABLE_EXTENDED_FLAGS;
+        if (quickEdit_) {
+            inputMode |= ENABLE_QUICK_EDIT_MODE;
+        }
+        SetConsoleMode(hStdin, inputMode);
     }
 
     auto hStdout = GetStdHandle(STD_OUTPUT_HANDLE);

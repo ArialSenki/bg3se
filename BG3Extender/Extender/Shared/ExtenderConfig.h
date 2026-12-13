@@ -24,6 +24,9 @@ struct ExtenderConfig
     bool DefaultToClientConsole{ false };
 #endif
 
+    // Select console text by clicking and dragging (the game freezes while text is selected)
+    bool ConsoleQuickEdit{ false };
+
     bool ExtendStory{ false };
     bool LogFailedCompile{ true };
     bool EnableLogging{ false };
