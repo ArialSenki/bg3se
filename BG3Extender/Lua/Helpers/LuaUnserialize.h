@@ -23,12 +23,17 @@ PropertyOperationResult UnserializeArrayFromTableGeneric(lua_State* L, int index
         StackCheck _(L);
         luaL_checktype(L, index, LUA_TTABLE);
 
-        // FIXME - in-place resize object by using raw size from the Lua table meta
-        // (this will also require the table to be array-like)
-        obj->clear();
+        // The table may hold references to elements of *obj, so it is only cleared once everything is read;
+        // this also keeps the old contents if a value can't be converted
+        Array<TK> values;
         for (auto idx : iterate(L, index)) {
             TK value;
             Unserialize(L, idx, &value);
+            values.push_back(std::move(value));
+        }
+
+        obj->clear();
+        for (auto& value : values) {
             obj->push_back(std::move(value));
         }
 
@@ -50,7 +55,7 @@ PropertyOperationResult UnserializeArrayFromUserdata(lua_State* L, int index, Ar
     } else {
         StackCheck _(L);
         auto arr = ArrayProxyMetatable::Get<DynamicArrayProxyImpl<Array<TK>, TK, 2>>(L, index);
-        *obj = *arr;
+        if (obj != arr) *obj = *arr;
         return PropertyOperationResult::Success;
     }
 }
@@ -66,13 +71,21 @@ PropertyOperationResult UnserializeArrayFromTable(lua_State* L, int index, Stati
         luaL_checktype(L, index, LUA_TTABLE);
         uint32_t size = (uint32_t)lua_rawlen(L, index);
 
+        // The table may hold references to elements of *obj, so it is only cleared once everything is read;
+        // this also keeps the old contents if a value can't be converted
+        Array<TK> values;
+        for (uint32_t i = 0; i < size; i++) {
+            lua_rawgeti(L, index, i + 1);
+            TK value{};
+            Unserialize(L, -1, &value);
+            values.push_back(std::move(value));
+            lua_pop(L, 1);
+        }
+
         obj->clear();
         obj->Resize(size);
         for (uint32_t i = 0; i < size; i++) {
-            lua_rawgeti(L, index, i + 1);
-            (*obj)[i] = TK{};
-            Unserialize(L, -1, &(*obj)[i]);
-            lua_pop(L, 1);
+            (*obj)[i] = std::move(values[i]);
         }
 
         return PropertyOperationResult::Success;
@@ -87,7 +100,7 @@ PropertyOperationResult UnserializeArrayFromUserdata(lua_State* L, int index, St
     } else {
         StackCheck _(L);
         auto arr = ArrayProxyMetatable::Get<ConstSizeArrayProxyImpl<StaticArray<TK>, TK, 2>>(L, index);
-        *obj = *arr;
+        if (obj != arr) *obj = *arr;
         return PropertyOperationResult::Success;
     }
 }
@@ -106,7 +119,7 @@ PropertyOperationResult UnserializeArrayFromUserdata(lua_State* L, int index, st
     } else {
         StackCheck _(L);
         auto arr = ArrayProxyMetatable::Get<DynamicArrayProxyImpl<std::vector<TK, TAllocator>, TK, 4>>(L, index);
-        *obj = *arr;
+        if (obj != arr) *obj = *arr;
         return PropertyOperationResult::Success;
     }
 }
@@ -125,7 +138,7 @@ PropertyOperationResult UnserializeArrayFromUserdata(lua_State* L, int index, Ob
     } else {
         StackCheck _(L);
         auto arr = ArrayProxyMetatable::Get<DynamicArrayProxyImpl<ObjectSet<TK>, TK, 3>>(L, index);
-        *obj = *arr;
+        if (obj != arr) *obj = *arr;
         return PropertyOperationResult::Success;
     }
 }
@@ -144,7 +157,7 @@ PropertyOperationResult UnserializeArrayFromUserdata(lua_State* L, int index, Tr
     } else {
         StackCheck _(L);
         auto arr = ArrayProxyMetatable::Get<DynamicArrayProxyImpl<TrackedCompactSet<TK>, TK, 8>>(L, index);
-        *obj = *arr;
+        if (obj != arr) *obj = *arr;
         return PropertyOperationResult::Success;
     }
 }
@@ -163,7 +176,7 @@ PropertyOperationResult UnserializeArrayFromUserdata(lua_State* L, int index, Mi
     } else {
         StackCheck _(L);
         auto arr = ArrayProxyMetatable::Get<DynamicArrayProxyImpl<MiniCompactSet<TK>, TK, 8>>(L, index);
-        *obj = *arr;
+        if (obj != arr) *obj = *arr;
         return PropertyOperationResult::Success;
     }
 }
@@ -177,12 +190,17 @@ PropertyOperationResult UnserializeArrayFromTable(lua_State* L, int index, Queue
         StackCheck _(L);
         luaL_checktype(L, index, LUA_TTABLE);
 
-        // FIXME - in-place resize object by using raw size from the Lua table meta
-        // (this will also require the table to be array-like)
-        obj->clear();
+        // The table may hold references to elements of *obj, so it is only cleared once everything is read;
+        // this also keeps the old contents if a value can't be converted
+        Array<TK> values;
         for (auto idx : iterate(L, index)) {
             TK value;
             Unserialize(L, idx, &value);
+            values.push_back(std::move(value));
+        }
+
+        obj->clear();
+        for (auto& value : values) {
             obj->push_back(std::move(value));
         }
 
@@ -198,7 +216,7 @@ PropertyOperationResult UnserializeArrayFromUserdata(lua_State* L, int index, Qu
     } else {
         StackCheck _(L);
         auto arr = ArrayProxyMetatable::Get<DynamicArrayProxyImpl<Queue<TK>, TK, 6>>(L, index);
-        *obj = *arr;
+        if (obj != arr) *obj = *arr;
         return PropertyOperationResult::Success;
     }
 }
@@ -224,12 +242,17 @@ PropertyOperationResult UnserializeArrayFromTable(lua_State* L, int index, Noesi
         StackCheck _(L);
         luaL_checktype(L, index, LUA_TTABLE);
 
-        // FIXME - in-place resize object by using raw size from the Lua table meta
-        // (this will also require the table to be array-like)
-        obj->Clear();
+        // The table may hold references to elements of *obj, so it is only cleared once everything is read;
+        // this also keeps the old contents if a value can't be converted
+        Array<TK> values;
         for (auto idx : iterate(L, index)) {
             TK value;
             Unserialize(L, idx, &value);
+            values.push_back(std::move(value));
+        }
+
+        obj->Clear();
+        for (auto& value : values) {
             obj->PushBack(std::move(value));
         }
 
@@ -245,7 +268,7 @@ PropertyOperationResult UnserializeArrayFromUserdata(lua_State* L, int index, No
     } else {
         StackCheck _(L);
         auto arr = ArrayProxyMetatable::Get<DynamicArrayProxyImpl<Noesis::Vector<TK, N>, TK, 7>>(L, index);
-        *obj = *arr;
+        if (obj != arr) *obj = *arr;
         return PropertyOperationResult::Success;
     }
 }
@@ -288,7 +311,7 @@ PropertyOperationResult UnserializeArrayFromUserdata(lua_State* L, int index, st
     } else {
         StackCheck _(L);
         auto arr = ArrayProxyMetatable::Get<ConstSizeArrayProxyImpl<std::array<TK, Size>, TK, 1>>(L, index);
-        *obj = *arr;
+        if (obj != arr) *obj = *arr;
         return PropertyOperationResult::Success;
     }
 }
@@ -321,7 +344,7 @@ PropertyOperationResult UnserializeArrayFromUserdata(lua_State* L, int index, st
     } else {
         StackCheck _(L);
         auto arr = ArrayProxyMetatable::Get<ConstSizeArrayProxyImpl<std::span<T, Extent>, T, 6>>(L, index);
-        *obj = *arr;
+        if (obj != arr) *obj = *arr;
         return PropertyOperationResult::Success;
     }
 }
@@ -352,7 +375,7 @@ PropertyOperationResult UnserializeArrayFromUserdata(lua_State* L, int index, Bi
 {
     StackCheck _(L);
     auto arr = ArrayProxyMetatable::Get<ConstSizeArrayProxyImpl<BitArray<TWord, Words>, bool, 5>>(L, index);
-    *obj = *arr;
+    if (obj != arr) *obj = *arr;
     return PropertyOperationResult::Success;
 }
 
@@ -366,10 +389,20 @@ PropertyOperationResult UnserializeMapFromTable(lua_State* L, int index, HashMap
         StackCheck _(L);
         luaL_checktype(L, index, LUA_TTABLE);
 
-        obj->clear();
+        // The table may hold references to elements of *obj, so it is only cleared once everything is read;
+        // this also keeps the old contents if a value can't be converted
+        Array<TK> keys;
+        Array<TV> values;
         for (auto idx : iterate(L, index)) {
-            auto value = obj->add_key(get<TK>(L, -2));
-            Unserialize(L, -1, value);
+            TV value{};
+            Unserialize(L, -1, &value);
+            keys.push_back(get<TK>(L, -2));
+            values.push_back(std::move(value));
+        }
+
+        obj->clear();
+        for (uint32_t i = 0; i < keys.size(); i++) {
+            *obj->add_key(keys[i]) = std::move(values[i]);
         }
 
         return PropertyOperationResult::Success;
@@ -385,7 +418,7 @@ PropertyOperationResult UnserializeMapFromUserdata(lua_State* L, int index, Hash
     } else {
         StackCheck _(L);
         auto map = MapProxyMetatable::Get<MultiHashMapProxyImpl<TK, TV>>(L, index);
-        *obj = *map;
+        if (obj != map) *obj = *map;
         return PropertyOperationResult::Success;
     }
 }
@@ -400,11 +433,20 @@ PropertyOperationResult UnserializeMapFromTable(lua_State* L, int index, LegacyR
         StackCheck _(L);
         luaL_checktype(L, index, LUA_TTABLE);
 
-        obj->clear();
+        // The table may hold references to elements of *obj, so it is only cleared once everything is read;
+        // this also keeps the old contents if a value can't be converted
+        Array<TK> keys;
+        Array<TV> values;
         for (auto idx : iterate(L, index)) {
-            auto key = get<TK>(L, -2);
-            auto value = obj->get_or_insert(key);
-            Unserialize(L, -1, value);
+            TV value{};
+            Unserialize(L, -1, &value);
+            keys.push_back(get<TK>(L, -2));
+            values.push_back(std::move(value));
+        }
+
+        obj->clear();
+        for (uint32_t i = 0; i < keys.size(); i++) {
+            *obj->get_or_insert(keys[i]) = std::move(values[i]);
         }
 
         return PropertyOperationResult::Success;
@@ -420,7 +462,7 @@ PropertyOperationResult UnserializeMapFromUserdata(lua_State* L, int index, Lega
     } else {
         StackCheck _(L);
         auto map = MapProxyMetatable::Get<RefMapProxyImpl<TK, TV, RefMapInternals<TK, TV>, 2>>(L, index);
-        *obj = *map;
+        if (obj != map) *obj = *map;
         return PropertyOperationResult::Success;
     }
 }
@@ -435,11 +477,20 @@ PropertyOperationResult UnserializeMapFromTable(lua_State* L, int index, LegacyM
         StackCheck _(L);
         luaL_checktype(L, index, LUA_TTABLE);
 
-        obj->clear();
+        // The table may hold references to elements of *obj, so it is only cleared once everything is read;
+        // this also keeps the old contents if a value can't be converted
+        Array<TK> keys;
+        Array<TV> values;
         for (auto idx : iterate(L, index)) {
-            auto key = get<TK>(L, -2);
-            auto value = obj->get_or_insert(key);
-            Unserialize(L, -1, value);
+            TV value{};
+            Unserialize(L, -1, &value);
+            keys.push_back(get<TK>(L, -2));
+            values.push_back(std::move(value));
+        }
+
+        obj->clear();
+        for (uint32_t i = 0; i < keys.size(); i++) {
+            *obj->get_or_insert(keys[i]) = std::move(values[i]);
         }
 
         return PropertyOperationResult::Success;
@@ -455,7 +506,7 @@ PropertyOperationResult UnserializeMapFromUserdata(lua_State* L, int index, Lega
     } else {
         StackCheck _(L);
         auto map = MapProxyMetatable::Get<RefMapProxyImpl<TK, TV, MapInternals<TK, TV>, 3>>(L, index);
-        *obj = *map;
+        if (obj != map) *obj = *map;
         return PropertyOperationResult::Success;
     }
 }
@@ -469,9 +520,16 @@ PropertyOperationResult UnserializeSetFromTable(lua_State* L, int index, HashSet
         StackCheck _(L);
         luaL_checktype(L, index, LUA_TTABLE);
 
-        obj->clear();
+        // The table may hold references to elements of *obj, so it is only cleared once everything is read;
+        // this also keeps the old contents if a value can't be converted
+        Array<TK> values;
         for (auto idx : iterate(L, index)) {
-            obj->insert(get<TK>(L, idx));
+            values.push_back(get<TK>(L, idx));
+        }
+
+        obj->clear();
+        for (auto const& value : values) {
+            obj->insert(value);
         }
 
         return PropertyOperationResult::Success;
@@ -486,7 +544,7 @@ PropertyOperationResult UnserializeSetFromUserdata(lua_State* L, int index, Hash
     } else {
         StackCheck _(L);
         auto set = SetProxyMetatable::Get<MultiHashSetProxyImpl<TK>>(L, index);
-        *obj = *set;
+        if (obj != set) *obj = *set;
         return PropertyOperationResult::Success;
     }
 }
