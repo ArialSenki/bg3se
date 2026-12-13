@@ -43,7 +43,8 @@ void EntityComponentEventHooks::FireDeferredEvents()
     if (lua) {
         for (auto& e : events) {
             auto hook = subscriptions_.Find(e.Index);
-            if (hook != nullptr) {
+            // One-shot hooks have no events left after their first call
+            if (hook != nullptr && (unsigned)(hook->Events & e.Event) != 0) {
                 auto meta = ecs.GetComponentMeta(e.Type);
                 if (meta) {
                     auto component = ecs.GetRawComponent(e.Entity, *meta);
@@ -149,7 +150,16 @@ void EntityComponentEventHooks::OnEntityEvent(ecs::EntityWorld& world, EntityHan
     auto& hooks = hookedComponents_[(unsigned)type];
     if ((unsigned)(hooks.Events & events) == 0) return;
 
-    for (auto index : hooks.GlobalHooks) {
+    // Handlers may subscribe and unsubscribe, which changes these lists, so go through copies.
+    // Find() skips the ones that were removed meanwhile.
+    auto globalHooks = hooks.GlobalHooks;
+    Array<SubscriptionIndex> entityHooks;
+    auto entityHookList = hooks.EntityHooks.try_get(entity);
+    if (entityHookList) {
+        entityHooks = *entityHookList;
+    }
+
+    for (auto index : globalHooks) {
         auto hook = subscriptions_.Find(index);
         if (hook != nullptr && (unsigned)(hook->Events & events) != 0) {
             if ((unsigned)(hook->Flags & EntityComponentEventFlags::Deferred)) {
@@ -160,16 +170,13 @@ void EntityComponentEventHooks::OnEntityEvent(ecs::EntityWorld& world, EntityHan
         }
     }
 
-    auto entityHooks = hooks.EntityHooks.try_get(entity);
-    if (entityHooks) {
-        for (auto index : *entityHooks) {
-            auto hook = subscriptions_.Find(index);
-            if (hook != nullptr && (unsigned)(hook->Events & events) != 0) {
-                if ((unsigned)(hook->Flags & EntityComponentEventFlags::Deferred)) {
-                    DeferHandler(entity, type, events, index);
-                } else {
-                    CallHandler(entity, type, events, component, *hook, index);
-                }
+    for (auto index : entityHooks) {
+        auto hook = subscriptions_.Find(index);
+        if (hook != nullptr && (unsigned)(hook->Events & events) != 0) {
+            if ((unsigned)(hook->Flags & EntityComponentEventFlags::Deferred)) {
+                DeferHandler(entity, type, events, index);
+            } else {
+                CallHandler(entity, type, events, component, *hook, index);
             }
         }
     }
