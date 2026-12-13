@@ -726,7 +726,7 @@ void CustomFunctionInjector::OnCloseHandle(HANDLE hFile, BOOL bSucceeded)
                 AddJunkToStory(storyGeneratedPath_);
             }
 
-            storyHeaderFile_ = NULL;
+            storyGeneratedFile_ = NULL;
         }
     }
 }
