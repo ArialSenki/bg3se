@@ -41,7 +41,8 @@ end
 
 function SubscribableEvent:Subscribe(handler, opts)
     opts = opts or {}
-    if opts.Priority ~= nil and type(opts.Priority) ~= "number" then
+    local priority = tonumber(opts.Priority or 100)
+    if priority == nil then
         error("Event subscription priority must be a number, not " .. type(opts.Priority), 2)
     end
 
@@ -51,7 +52,7 @@ function SubscribableEvent:Subscribe(handler, opts)
     local sub = {
         Handler = handler,
         Index = index,
-        Priority = opts.Priority or 100,
+        Priority = priority,
         Once = opts.Once or false,
         Options = opts
     }
