@@ -1888,6 +1888,7 @@ IMGUIObjectManager::IMGUIObjectManager(lua::State& state)
 IMGUIObjectManager::~IMGUIObjectManager()
 {
     Clear();
+    drawLists_.Clear();
 }
 
 Renderable* IMGUIObjectManager::CreateRenderable(IMGUIObjectType type)
@@ -2074,6 +2075,11 @@ void IMGUIManager::DestroyUI()
 void IMGUIManager::EnableUI(bool enabled)
 {
     enableUI_ = enabled;
+    if (!enabled) {
+        // Don't leave the last frame on screen
+        renderer_->ClearFrame();
+    }
+
     IMGUI_DEBUG("IMGUIManager::EnableUI: %d", enabled ? 1 : 0);
 }
 

@@ -181,6 +181,7 @@ class DrawListManager
 public:
     DrawListRef Create();
     void Update();
+    void Clear();
     void MarkForRelease(DrawListHandle handle);
 
 private:

@@ -1125,6 +1125,17 @@ void DrawListManager::Update()
 	markedForRelease_.clear();
 }
 
+void DrawListManager::Clear()
+{
+	// Releases the lists and the textures they use, including the persistent ones
+	uint32_t index{ 0 };
+	while (auto drawList = pool_.PopNext(index)) {
+		GameDelete(*drawList);
+	}
+
+	markedForRelease_.clear();
+}
+
 void DrawListManager::MarkForRelease(DrawListHandle handle)
 {
 	markedForRelease_.push_back(handle);

@@ -1051,11 +1051,13 @@ public:
     bool Destroy(HandleType handle) override
     {
         auto ref = pool_.Find(handle);
-        if (ref) {
-            GameDelete(*ref);
-        }
+        if (!ref) return false;
 
-        return pool_.Free(handle);
+        // Free the handle first, as the destructor may reach this object again through its children
+        auto obj = *ref;
+        pool_.Free(handle);
+        GameDelete(obj);
+        return true;
     }
 
 private:
