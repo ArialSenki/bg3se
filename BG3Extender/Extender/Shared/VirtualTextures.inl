@@ -156,8 +156,8 @@ void VirtualTextureHelpers::BindSEVirtualTextures()
     }
 
     // The game has a limited number of slots for open tile sets (64, shared with its own 16 and those of other mods).
-    // SE tile sets must be opened on each module load, not only on the first one, otherwise they get whatever
-    // slots are left later on; the ones needed by the most textures go first. (#585)
+    // The ones needed by the most textures go first, in case there aren't enough slots for all of them, and a tile set
+    // that doesn't get one is reported. This can't free slots taken before SE opens its own. (#585)
     std::stable_sort(tileSets.data(), tileSets.data() + tileSets.size(), [](TileSetUse const& a, TileSetUse const& b) {
         return a.NumTextures > b.NumTextures;
     });
