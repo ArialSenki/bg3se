@@ -152,6 +152,7 @@ namespace bg3se::esv::lua
     {
         osiris_.GetIdentityAdapterMap().UpdateAdapters();
         osiris_.GetNameResolver().RebuildCacheIfNecessary();
+        osiris_.SessionLoaded();
 
         State::OnGameSessionLoaded();
     }

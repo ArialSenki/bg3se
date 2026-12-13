@@ -279,12 +279,24 @@ void OsirisCallbackManager::StoryLoaded()
     }
 }
 
+void OsirisCallbackManager::SessionLoaded()
+{
+    sessionLoaded_ = true;
+    if (!storyLoaded_) return;
+
+    for (auto const& it : nameSubscriberRefs_) {
+        if (LookupHookTarget(it.first) == nullptr) {
+            ReportMissingSymbol(it.first);
+        }
+    }
+}
+
 void OsirisCallbackManager::StorySetMerging(bool isMerging)
 {
     merging_ = isMerging;
 }
 
-void OsirisCallbackManager::RegisterNodeHandler(OsirisHookSignature const& sig, SubscriptionId handlerId)
+OsiFunctionDef const* OsirisCallbackManager::LookupHookTarget(OsirisHookSignature const& sig) const
 {
     auto func = LookupOsiFunction(sig.name, sig.arity);
     if (func != nullptr && func->Type == FunctionType::UserQuery) {
@@ -292,8 +304,21 @@ void OsirisCallbackManager::RegisterNodeHandler(OsirisHookSignature const& sig, 
         func = LookupOsiFunction(sig.name + "__DEF__", sig.arity);
     }
 
+    return func;
+}
+
+void OsirisCallbackManager::ReportMissingSymbol(OsirisHookSignature const& sig) const
+{
+    OsiError("Couldn't register Osiris subscriber for " << sig.name << "/" << sig.arity << ": Symbol not found in story.");
+}
+
+void OsirisCallbackManager::RegisterNodeHandler(OsirisHookSignature const& sig, SubscriptionId handlerId)
+{
+    auto func = LookupHookTarget(sig);
     if (func == nullptr) {
-        OsiError("Couldn't register Osiris subscriber for " << sig.name << "/" << sig.arity << ": Symbol not found in story.");
+        if (sessionLoaded_) {
+            ReportMissingSymbol(sig);
+        }
         return;
     }
 

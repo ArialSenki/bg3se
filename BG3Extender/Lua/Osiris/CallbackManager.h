@@ -78,6 +78,7 @@ public:
     bool Unsubscribe(SubscriptionId id);
 
     void StoryLoaded();
+    void SessionLoaded();
     void StorySetMerging(bool isMerging);
 
     void InsertPreHook(Node* node, TuplePtrLL* tuple, bool deleted);
@@ -108,12 +109,17 @@ private:
     std::unordered_multimap<uint64_t, SubscriptionId> nodeSubscriberRefs_;
     PendingCallbackManager pendingCallbacks_;
     bool storyLoaded_{ false };
+    // The story of a savegame is loaded first and the current one is merged into it afterwards, so
+    // symbols can only be reported as missing when the session is loaded
+    bool sessionLoaded_{ false };
     bool osirisHooked_{ false };
     // Are we currently merging Osiris files (story)?
     // If so, then we won't trigger events for calls/inserts that might occur during the merge,
     // as those are not real inserts but byproducts of the merge process.
     bool merging_{ false };
 
+    OsiFunctionDef const* LookupHookTarget(OsirisHookSignature const& sig) const;
+    void ReportMissingSymbol(OsirisHookSignature const& sig) const;
     void RegisterNodeHandler(OsirisHookSignature const& sig, SubscriptionId handlerId);
     void HookOsiris();
 

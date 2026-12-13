@@ -42,6 +42,11 @@ void OsirisBinding::StoryLoaded()
     osirisCallbacks_.StoryLoaded();
 }
 
+void OsirisBinding::SessionLoaded()
+{
+    osirisCallbacks_.SessionLoaded();
+}
+
 void OsirisBinding::StorySetMerging(bool isMerging)
 {
     osirisCallbacks_.StorySetMerging(isMerging);

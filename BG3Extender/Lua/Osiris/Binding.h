@@ -57,6 +57,7 @@ public:
     }
 
     void StoryLoaded();
+    void SessionLoaded();
     void StorySetMerging(bool isMerging);
 
 private:
