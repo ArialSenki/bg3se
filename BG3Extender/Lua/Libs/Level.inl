@@ -100,10 +100,11 @@ void PathfindingSystem::Update()
 {
     OPTICK_EVENT();
     Array<PathRequest> pending;
+    Array<PathRequest> finished;
 
     for (auto& req : pendingRequests_) {
         if (ProcessRequest(req)) {
-            req.Release(levelManager_);
+            finished.push_back(req);
         } else {
             pending.push_back(req);
         }
@@ -111,6 +112,11 @@ void PathfindingSystem::Update()
 
     pendingRequests_ = pending;
     eventQueue_.Flush();
+
+    // Callbacks read their path and may request new ones, so the finished paths can't be reused before
+    for (auto& req : finished) {
+        req.Release(levelManager_);
+    }
 }
 
 
