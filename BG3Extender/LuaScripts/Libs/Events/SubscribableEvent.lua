@@ -5,6 +5,7 @@ local _I = Ext._Internal
 --- @field Index integer
 --- @field Priority number
 --- @field Once boolean
+--- @field Fired boolean|nil One-shot handler that already ran
 --- @field Options table
 --- @field Prev SubscriptionData
 --- @field Next SubscriptionData
@@ -40,6 +41,10 @@ end
 
 function SubscribableEvent:Subscribe(handler, opts)
     opts = opts or {}
+    if opts.Priority ~= nil and type(opts.Priority) ~= "number" then
+        error("Event subscription priority must be a number, not " .. type(opts.Priority), 2)
+    end
+
     local index = self.NextIndex
     self.NextIndex = self.NextIndex + 1
 
@@ -169,19 +174,31 @@ end
 
 function SubscribableEvent:ProcessDeferredSubscriptions()
     if #self.PendingAdds > 0 then
-        for i,sub in pairs(self.PendingAdds) do
+        local adds = self.PendingAdds
+        self.PendingAdds = {}
+        for i,sub in ipairs(adds) do
             self:DoSubscribe(sub)
         end
-
-        self.PendingAdds = {}
     end
 
     if #self.PendingDeletions > 0 then
-        for i,handlerIndex in pairs(self.PendingDeletions) do
+        local deletions = self.PendingDeletions
+        self.PendingDeletions = {}
+        for i,handlerIndex in ipairs(deletions) do
             self:DoUnsubscribe(handlerIndex)
         end
+    end
 
-        self.PendingDeletions = {}
+    if self.HasFired then
+        self.HasFired = false
+        local cur = self.First
+        while cur ~= nil do
+            local next = cur.Next
+            if cur.Fired then
+                self:RemoveNode(cur)
+            end
+            cur = next
+        end
     end
 end
 
@@ -231,15 +248,18 @@ function SubscribableEvent:Throw(event)
             break
         end
 
-        self:Dispatch(event, cur.Handler)
+        -- One-shot nodes are unlinked after the outermost Throw(), since the handler
+        -- may throw the same event again while this loop still needs the node
+        if not cur.Fired then
+            if cur.Once then
+                cur.Fired = true
+                self.HasFired = true
+            end
 
-        if cur.Once then
-            local last = cur
-            cur = last.Next
-            self:RemoveNode(last)
-        else
-            cur = cur.Next
+            self:Dispatch(event, cur.Handler)
         end
+
+        cur = cur.Next
     end
 
     self.EnterCount = self.EnterCount - 1
