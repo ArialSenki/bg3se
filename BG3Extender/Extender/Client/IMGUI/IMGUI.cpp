@@ -457,6 +457,17 @@ void StyledRenderable::Activate()
     RequestActivate = true;
 }
 
+StyledRenderable::~StyledRenderable()
+{
+    if (tooltip_) {
+        Manager->DestroyRenderable(tooltip_.Handle);
+    }
+
+    if (DragPreview != InvalidHandle) {
+        Manager->DestroyRenderable(DragPreview);
+    }
+}
+
 TreeParent::~TreeParent()
 {
     RemoveAllChildren();
@@ -832,6 +843,14 @@ bool TreeParent::AttachChild(lua::ImguiHandle child)
     if (ele->Parent != InvalidHandle) {
         ERR("Element is already attached to a parent");
         return false;
+    }
+
+    // Windows have no parent, so they could be attached to something inside them
+    for (Renderable* ancestor = this; ancestor != nullptr; ancestor = Manager->GetRenderable(ancestor->Parent)) {
+        if (ancestor == ele) {
+            ERR("Tried to attach an UI element to itself or to one of its children");
+            return false;
+        }
     }
 
     ele->Parent = Handle;
@@ -1215,6 +1234,9 @@ void Table::UpdateSorting()
 
 void Table::StyledRender(DrawingContext& context)
 {
+    // IMGUI crashes when rendering cells with Columns == 0
+    if (std::max(Columns, ColumnDefs.size()) == 0) return;
+
     if (OptimizedDraw) {
         if (BeginRender(context)) {
             ImGuiListClipper clipper;
@@ -1231,10 +1253,7 @@ void Table::StyledRender(DrawingContext& context)
 
         EndRender(context);
     } else {
-        // IMGUI crashes when rendering cells with Columns == 0
-        if (std::max(Columns, ColumnDefs.size()) > 0) {
-            TreeParent::StyledRender(context);
-        }
+        TreeParent::StyledRender(context);
     }
 }
 
@@ -1281,6 +1300,9 @@ lua::ImguiHandle Table::AddRow()
 
 bool TableRow::BeginRender(DrawingContext& context)
 {
+    // Rows can be moved out of their table
+    if (!GImGui->CurrentTable) return false;
+
     ImGui::TableNextRow((ImGuiTableRowFlags)Flags, context.Scale(MinHeight));
     return true;
 }
@@ -1639,7 +1661,7 @@ DragScalar::DragScalar()
 
 void DragScalar::StyledRender(DrawingContext& context)
 {
-    if (ImGui::DragScalarN(Label.c_str(), ImGuiDataType_Float, &Value, Components, Speed, &Min, &Max, nullptr, (ImGuiSliderFlags)Flags)) {
+    if (ImGui::DragScalarN(Label.c_str(), ImGuiDataType_Float, &Value, std::clamp(Components, 1, 4), Speed, &Min, &Max, nullptr, (ImGuiSliderFlags)Flags)) {
         if (OnChange) {
             Manager->GetEventQueue().Call(OnChange, lua::ImguiHandle(Handle), Value);
         }
@@ -1649,7 +1671,7 @@ void DragScalar::StyledRender(DrawingContext& context)
 
 void DragInt::StyledRender(DrawingContext& context)
 {
-    if (ImGui::DragScalarN(Label.c_str(), ImGuiDataType_S32, &Value, Components, Speed, &Min, &Max, nullptr, (ImGuiSliderFlags)Flags)) {
+    if (ImGui::DragScalarN(Label.c_str(), ImGuiDataType_S32, &Value, std::clamp(Components, 1, 4), Speed, &Min, &Max, nullptr, (ImGuiSliderFlags)Flags)) {
         if (OnChange) {
             Manager->GetEventQueue().Call(OnChange, lua::ImguiHandle(Handle), Value);
         }
@@ -1672,7 +1694,7 @@ void SliderScalar::StyledRender(DrawingContext& context)
             }
         }
     } else {
-        if (ImGui::SliderScalarN(Label.c_str(), ImGuiDataType_Float, &Value, Components, &Min, &Max, nullptr, (ImGuiSliderFlags)Flags)) {
+        if (ImGui::SliderScalarN(Label.c_str(), ImGuiDataType_Float, &Value, std::clamp(Components, 1, 4), &Min, &Max, nullptr, (ImGuiSliderFlags)Flags)) {
             if (OnChange) {
                 Manager->GetEventQueue().Call(OnChange, lua::ImguiHandle(Handle), Value);
             }
@@ -1690,7 +1712,7 @@ void SliderInt::StyledRender(DrawingContext& context)
             }
         }
     } else {
-        if (ImGui::SliderScalarN(Label.c_str(), ImGuiDataType_S32, &Value, Components, &Min, &Max, nullptr, (ImGuiSliderFlags)Flags)) {
+        if (ImGui::SliderScalarN(Label.c_str(), ImGuiDataType_S32, &Value, std::clamp(Components, 1, 4), &Min, &Max, nullptr, (ImGuiSliderFlags)Flags)) {
             if (OnChange) {
                 Manager->GetEventQueue().Call(OnChange, lua::ImguiHandle(Handle), Value);
             }
@@ -1708,7 +1730,7 @@ InputScalar::InputScalar()
 void InputScalar::StyledRender(DrawingContext& context)
 {
     auto step = Step.has_value() ? &*Step : nullptr;
-    if (ImGui::InputScalarN(Label.c_str(), ImGuiDataType_Float, &Value, Components, step, nullptr, nullptr, (ImGuiInputTextFlags)Flags)) {
+    if (ImGui::InputScalarN(Label.c_str(), ImGuiDataType_Float, &Value, std::clamp(Components, 1, 4), step, nullptr, nullptr, (ImGuiInputTextFlags)Flags)) {
         if (OnChange) {
             Manager->GetEventQueue().Call(OnChange, lua::ImguiHandle(Handle), Value);
         }
@@ -1719,7 +1741,7 @@ void InputScalar::StyledRender(DrawingContext& context)
 void InputInt::StyledRender(DrawingContext& context)
 {
     auto step = Step.has_value() ? &*Step : nullptr;
-    if (ImGui::InputScalarN(Label.c_str(), ImGuiDataType_S32, &Value, Components, step, nullptr, nullptr, (ImGuiInputTextFlags)Flags)) {
+    if (ImGui::InputScalarN(Label.c_str(), ImGuiDataType_S32, &Value, std::clamp(Components, 1, 4), step, nullptr, nullptr, (ImGuiInputTextFlags)Flags)) {
         if (OnChange) {
             Manager->GetEventQueue().Call(OnChange, lua::ImguiHandle(Handle), Value);
         }
@@ -2126,7 +2148,7 @@ bool IMGUIManager::LoadFont(FontData& request)
     auto& io = ImGui::GetIO();
     ImFontConfig cfg;
     cfg.SizePixels = request.SizePixels;
-    strncpy_s(cfg.Name, request.Key.GetString(), request.Key.GetLength()+1);
+    strncpy_s(cfg.Name, request.Key.GetString(), _TRUNCATE);
 
     request.Font = io.Fonts->AddFontFromMemoryTTF(fontData, (int)blob->size(), 0.0f, &cfg);
     if (!request.Font) {

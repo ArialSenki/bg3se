@@ -189,6 +189,7 @@ public:
     void SetDragDropType(lua_State* L, FixedString type);
 
     void Render(DrawingContext& context) override;
+    ~StyledRenderable() override;
     std::optional<float> GetStyleVar(GuiStyleVar var);
     void SetStyleVar(GuiStyleVar var, float value, std::optional<float> value2);
     std::optional<glm::vec4> GetStyleColor(GuiColor color);
