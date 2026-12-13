@@ -194,6 +194,7 @@ public:
 
     void ClearFrame() override
     {
+        std::lock_guard _(globalResourceLock_);
         drawViewport_ = -1;
     }
     

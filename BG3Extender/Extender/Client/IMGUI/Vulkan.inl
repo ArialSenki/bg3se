@@ -245,6 +245,7 @@ public:
     {
         if (!initialized_) return;
 
+        std::lock_guard _(globalResourceLock_);
         drawViewport_ = -1;
     }
 

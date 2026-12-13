@@ -244,7 +244,9 @@ void StyledRenderable::HandleDragDrop(DrawingContext& context)
         if (ImGui::BeginDragDropSource((ImGuiDragDropFlags)DragFlags)) {
             if (!IsDragging) {
                 if (OnDragStart) {
-                    DragPreview = Manager->CreateRenderable<Group>()->Handle;
+                    auto preview = Manager->CreateRenderable<Group>();
+                    preview->Owner = Handle;
+                    DragPreview = preview->Handle;
                     Manager->GetEventQueue().Call(OnDragStart, lua::ImguiHandle(Handle), lua::ImguiHandle(DragPreview));
                 }
                 IsDragging = true;
@@ -448,7 +450,9 @@ lua::ImguiHandle StyledRenderable::Tooltip()
 {
     if (tooltip_) return tooltip_;
 
-    tooltip_ = Manager->CreateRenderable<extui::Tooltip>();
+    auto tooltip = Manager->CreateRenderable<extui::Tooltip>();
+    tooltip->Owner = Handle;
+    tooltip_ = tooltip;
     return tooltip_;
 }
 
@@ -832,6 +836,23 @@ bool TreeParent::DetachChild(lua::ImguiHandle child)
     }
 }
 
+// Checks if the element is the specified ancestor or is rendered by it (directly or indirectly)
+static bool IsRenderedBy(Renderable* element, Renderable* ancestor)
+{
+    while (element != nullptr) {
+        if (element == ancestor) return true;
+
+        if (element->Owner != InvalidHandle
+            && IsRenderedBy(element->Manager->GetRenderable(element->Owner), ancestor)) {
+            return true;
+        }
+
+        element = element->Manager->GetRenderable(element->Parent);
+    }
+
+    return false;
+}
+
 bool TreeParent::AttachChild(lua::ImguiHandle child)
 {
     auto ele = Manager->GetRenderable(child.Handle);
@@ -846,11 +867,9 @@ bool TreeParent::AttachChild(lua::ImguiHandle child)
     }
 
     // Windows have no parent, so they could be attached to something inside them
-    for (Renderable* ancestor = this; ancestor != nullptr; ancestor = Manager->GetRenderable(ancestor->Parent)) {
-        if (ancestor == ele) {
-            ERR("Tried to attach an UI element to itself or to one of its children");
-            return false;
-        }
+    if (IsRenderedBy(this, ele)) {
+        ERR("Tried to attach an UI element to itself or to one of its children");
+        return false;
     }
 
     ele->Parent = Handle;

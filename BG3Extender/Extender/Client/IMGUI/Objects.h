@@ -160,6 +160,8 @@ public:
 
     HandleType Handle{ InvalidHandle };
     HandleType Parent{ InvalidHandle };
+    // Element that renders this one without being its parent (tooltips and drag previews)
+    HandleType Owner{ InvalidHandle };
     IMGUIObjectManager* Manager{ nullptr };
     lua::RegistryEntry UserData;
 };
