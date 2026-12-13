@@ -153,12 +153,6 @@ void EntityComponentEventHooks::OnEntityEvent(ecs::EntityWorld& world, EntityHan
     // Handlers may subscribe and unsubscribe, which changes these lists, so go through copies.
     // Find() skips the ones that were removed meanwhile.
     auto globalHooks = hooks.GlobalHooks;
-    Array<SubscriptionIndex> entityHooks;
-    auto entityHookList = hooks.EntityHooks.try_get(entity);
-    if (entityHookList) {
-        entityHooks = *entityHookList;
-    }
-
     for (auto index : globalHooks) {
         auto hook = subscriptions_.Find(index);
         if (hook != nullptr && (unsigned)(hook->Events & events) != 0) {
@@ -168,6 +162,13 @@ void EntityComponentEventHooks::OnEntityEvent(ecs::EntityWorld& world, EntityHan
                 CallHandler(entity, type, events, component, *hook, index);
             }
         }
+    }
+
+    // The global handlers may have added component types, which moves the hook lists
+    Array<SubscriptionIndex> entityHooks;
+    auto entityHookList = hookedComponents_[(unsigned)type].EntityHooks.try_get(entity);
+    if (entityHookList) {
+        entityHooks = *entityHookList;
     }
 
     for (auto index : entityHooks) {

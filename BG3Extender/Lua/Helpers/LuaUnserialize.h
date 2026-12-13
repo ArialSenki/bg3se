@@ -292,11 +292,18 @@ PropertyOperationResult UnserializeArrayFromTable(lua_State* L, int index, std::
         StackCheck _(L);
         luaL_checktype(L, index, LUA_TTABLE);
 
+        // The table may hold references to elements of *obj, so read everything before writing
+        Array<TK> values;
         for (uint32_t i = 0; i < obj->size(); i++) {
             lua_rawgeti(L, index, i + 1);
-            (*obj)[i] = TK{};
-            Unserialize(L, -1, &(*obj)[i]);
+            TK value{};
+            Unserialize(L, -1, &value);
+            values.push_back(std::move(value));
             lua_pop(L, 1);
+        }
+
+        for (uint32_t i = 0; i < obj->size(); i++) {
+            (*obj)[i] = std::move(values[i]);
         }
 
         return PropertyOperationResult::Success;
@@ -325,11 +332,18 @@ PropertyOperationResult UnserializeArrayFromTable(lua_State* L, int index, std::
         StackCheck _(L);
         luaL_checktype(L, index, LUA_TTABLE);
 
+        // The table may hold references to elements of *obj, so read everything before writing
+        Array<T> values;
         for (uint32_t i = 0; i < obj->size(); i++) {
             lua_rawgeti(L, index, i + 1);
-            (*obj)[i] = T{};
-            Unserialize(L, -1, &(*obj)[i]);
+            T value{};
+            Unserialize(L, -1, &value);
+            values.push_back(std::move(value));
             lua_pop(L, 1);
+        }
+
+        for (uint32_t i = 0; i < obj->size(); i++) {
+            (*obj)[i] = std::move(values[i]);
         }
 
         return PropertyOperationResult::Success;
@@ -627,8 +641,13 @@ inline PropertyOperationResult Unserialize(lua_State* L, int index, T* obj)
                 if (lua_type(L, index) == LUA_TNIL) {
                     *obj = {};
                 } else {
-                    *obj = typename T::value_type{};
-                    return Unserialize(L, index, &obj->value());
+                    // The source may be a reference to the current value
+                    typename T::value_type value{};
+                    auto result = Unserialize(L, index, &value);
+                    if (result == PropertyOperationResult::Success) {
+                        *obj = std::move(value);
+                    }
+                    return result;
                 }
             } else {
                 return PropertyOperationResult::UnsupportedType;
