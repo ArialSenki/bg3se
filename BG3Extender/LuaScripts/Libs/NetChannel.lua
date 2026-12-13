@@ -77,9 +77,12 @@ function NetChannel:OnMessage(e)
     local request = Ext.Json.Parse(e.Payload, e.Binary)
     if e.RequestId then
         if self.RequestHandler then
-            local ok, ret = xpcall(self.RequestHandler, debug.traceback, request, e.UserID)
+            -- The reply may contain values that can't be sent
+            local ok, ret = xpcall(function ()
+                return self:Stringify(self.RequestHandler(request, e.UserID))
+            end, debug.traceback)
             if ok then
-                local reply = self:Stringify(ret)
+                local reply = ret
                 if Ext.IsServer() then
                     Ext.Net.PostMessageToUser(e.UserID, e.Channel, reply, e.Module, nil, e.RequestId, self:IsBinary())
                 else
