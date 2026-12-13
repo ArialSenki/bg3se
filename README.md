@@ -34,7 +34,7 @@ The release package is on Nexus Mods. If you don't need these fixes, use [Norbyt
 1. Remove or disable the official Script Extender.
 2. Copy `DWrite.dll` and `BG3ScriptExtender.dll` into `Baldurs Gate 3\bin`. With MO2, install the archive as a Root/bin mod.
 
-This build targets game version 4.76.31.656 (Patch 8).
+This build was tested with game version 4.78.54.485 (Patch 8).
 
 ## Configuration
 
@@ -50,10 +50,8 @@ Settings are read from `ScriptExtenderSettings.json` next to the game exe.
 | LogCompile | Boolean | false | Logs Osiris story compilation to a file. |
 | LogFailedCompile | Boolean | true | Logs errors during Osiris story compilation to a file. |
 | LogDirectory | String | `My Documents\OsirisLogs` | Folder for the Osiris logs. |
-| EnableExtensions | Boolean | true | Makes the Osiris extension functions available. |
 | SendCrashReports | Boolean | true | After an extender crash, writes `LastCrash.dmp` and `LastCrash.txt` to `%LOCALAPPDATA%\BG3ScriptExtender`. Nothing is uploaded. |
 | DeveloperMode | Boolean | false | Enables debug functionality for mod development, and the verbose log. |
-| DisableModValidation | Boolean | true | Skips module hashing when loading modules. |
 | EnableAchievements | Boolean | true | Re-enables achievements for modded games. |
 
 The loader reads `ScriptExtenderUpdaterConfig.json` for two values only:
