@@ -1,9 +1,13 @@
 Ext.Stats.LoadStatsFile = function (path, debug)
     local file = Ext.IO.LoadFile(path, "data")
+    if file == nil then
+        error("Couldn't load stats file: " .. tostring(path), 2)
+    end
+
     local object = nil
     local entry = nil
 
-    for line in string.gmatch(file, "([^\r\n]+)\r*\n") do
+    for line in string.gmatch(file, "[^\r\n]+") do
         local key, value = string.match(line, "%s*data%s+\"([^\"]+)\"%s+\"([^\"]*)\"")
         if key ~= nil then
             if object ~= nil then
