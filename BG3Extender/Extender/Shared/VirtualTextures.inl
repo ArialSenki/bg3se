@@ -119,7 +119,15 @@ void VirtualTextureHelpers::BindSEVirtualTextures()
     auto banks = GetStaticSymbols().GetCurrentResourceBank();
     auto vtManager = (*GetStaticSymbols().ls__gGlobalResourceManager)->VirtualTextureManager;
     auto bank = banks->Container.Banks[(unsigned)ResourceBankType::VirtualTexture];
-    Array<resource::VirtualTextureResource*> preloads;
+
+    // One texture of each SE tile set, used for opening the tile set, and the number of textures that need it
+    struct TileSetUse
+    {
+        FixedString GTS;
+        resource::VirtualTextureResource* Texture;
+        uint32_t NumTextures;
+    };
+    Array<TileSetUse> tileSets;
 
     for (auto const& res : bank->Resources) {
         auto tex = static_cast<resource::VirtualTextureResource*>(res.Value);
@@ -133,7 +141,13 @@ void VirtualTextureHelpers::BindSEVirtualTextures()
                 path += "/";
                 path += remap->GetStringView();
                 vtManager->TileSets.set(newGuid, Path{ path });
-                preloads.push_back(tex);
+            }
+
+            auto use = std::find_if(tileSets.begin(), tileSets.end(), [&](TileSetUse const& u) { return u.GTS == *remap; });
+            if (use != tileSets.end()) {
+                use->NumTextures++;
+            } else {
+                tileSets.push_back(TileSetUse{ *remap, tex, 1 });
             }
 
             tex->TileSetFileName = FixedString(gtsGuid->ToString());
@@ -141,8 +155,24 @@ void VirtualTextureHelpers::BindSEVirtualTextures()
         }
     }
 
-    for (auto preload : preloads) {
-        preload->Load(*GetStaticSymbols().ls__gGlobalResourceManager);
+    // The game has a limited number of slots for open tile sets (64, shared with its own 16 and those of other mods).
+    // SE tile sets must be opened on each module load, not only on the first one, otherwise they get whatever
+    // slots are left later on; the ones needed by the most textures go first. (#585)
+    std::stable_sort(tileSets.data(), tileSets.data() + tileSets.size(), [](TileSetUse const& a, TileSetUse const& b) {
+        return a.NumTextures > b.NumTextures;
+    });
+
+    for (auto const& use : tileSets) {
+        if (use.Texture->GTSIndex == 0xff) {
+            use.Texture->Load(*GetStaticSymbols().ls__gGlobalResourceManager);
+        }
+
+        if (use.Texture->GTSIndex == 0xff) {
+            ERR("The game couldn't open virtual tile set '%s'; %d textures that use it will be black. The game can only keep 64 tile sets open, and %d are registered by mods.",
+                use.GTS.GetString(), use.NumTextures, vtManager->TileSets.size());
+        } else {
+            DEBUG("Virtual tile set '%s' opened in slot %d (%d textures)", use.GTS.GetString(), use.Texture->GTSIndex, use.NumTextures);
+        }
     }
 
     for (auto const& remap : pendingRemaps) {
