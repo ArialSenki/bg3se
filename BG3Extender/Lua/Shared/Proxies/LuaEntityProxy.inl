@@ -365,6 +365,11 @@ void ReplicateComponent(lua_State* L, EntityHandle entity, ExtComponentType comp
 
     auto replicationFlags = ecs.GetOrCreateReplicationFlags(entity, component);
     if (replicationFlags) {
+        // Component structs have far fewer fields than this; negative indices wrap around
+        if (qword >= 64) {
+            luaL_error(L, "Replication flag index out of range");
+        }
+
         replicationFlags->EnsureSize((qword + 1) * 64);
         bool changed = (replicationFlags->GetBuf()[qword] & flags) != flags;
         replicationFlags->GetBuf()[qword] |= flags;

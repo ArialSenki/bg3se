@@ -896,9 +896,16 @@ EntitySystemHelpersBase::EntitySystemHelpersBase()
     tracer_(this)
 {}
 
+EntitySystemHelpersBase::PerComponentData const& EntitySystemHelpersBase::GetComponentMeta(ExtComponentType type) const
+{
+    // Lua can pass the "Max" label
+    static const PerComponentData unmapped{ .Type = ExtComponentType::Max };
+    return type < ExtComponentType::Max ? extComponentMap_[(unsigned)type] : unmapped;
+}
+
 std::optional<ComponentTypeIndex> EntitySystemHelpersBase::GetComponentIndex(ExtComponentType type) const
 {
-    auto idx = extComponentMap_[(unsigned)type].ComponentIndex;
+    auto idx = GetComponentMeta(type).ComponentIndex;
     if (idx != UndefinedComponent) {
         return idx;
     } else {
@@ -1434,7 +1441,7 @@ EntityHandle EntitySystemHelpersBase::GetSingletonEntity(ExtComponentType type)
 SystemTypeEntry* EntitySystemHelpersBase::GetSystemEntry(ExtSystemType type)
 {
     auto world = GetEntityWorld();
-    if (!world) {
+    if (!world || type >= ExtSystemType::Max) {
         return nullptr;
     }
 
@@ -1449,7 +1456,7 @@ SystemTypeEntry* EntitySystemHelpersBase::GetSystemEntry(ExtSystemType type)
 void* EntitySystemHelpersBase::GetRawSystem(ExtSystemType type)
 {
     auto world = GetEntityWorld();
-    if (!world) {
+    if (!world || type >= ExtSystemType::Max) {
         return nullptr;
     }
 

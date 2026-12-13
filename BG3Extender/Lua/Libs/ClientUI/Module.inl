@@ -183,6 +183,8 @@ Noesis::BaseComponent* Box(lua_State* L, lua::AnyRef value)
 PlayerPickingHelper* GetPickingHelper(lua_State* L, uint16_t playerIndex)
 {
     auto picking = ecl::lua::ClientState::FromLua(L)->GetEntitySystemHelpers().GetSystem<ecl::PickingHelperManager>();
+    if (!picking) return nullptr;
+
     auto it = picking->PlayerHelpers.find(playerIndex);
     if (it != picking->PlayerHelpers.end()) {
         return it.Value();

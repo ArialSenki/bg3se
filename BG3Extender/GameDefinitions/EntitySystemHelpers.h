@@ -206,10 +206,7 @@ public:
         }
     }
 
-    inline PerComponentData const& GetComponentMeta(ExtComponentType type) const
-    {
-        return extComponentMap_[(unsigned)type];
-    }
+    PerComponentData const& GetComponentMeta(ExtComponentType type) const;
 
     std::optional<ReplicationTypeIndex> GetReplicationIndex(ExtComponentType type) const
     {

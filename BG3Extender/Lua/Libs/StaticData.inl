@@ -161,6 +161,8 @@ GuidResourceBankHelperBase* GuidResourceHelpers::MakeHelper(ExtResourceManagerTy
 
 GuidResourceBankHelperBase* GuidResourceHelpers::Get(ExtResourceManagerType type)
 {
+    if (type >= ExtResourceManagerType::Max) return &nullHelper_;
+
     auto helper = helpers_[(unsigned)type].get();
     if (helper) {
         return helper;
@@ -248,6 +250,8 @@ Array<FixedString> GetAllResources(ResourceBankType type)
         LuaError("Resource manager not available");
         return {};
     }
+
+    if (type >= ResourceBankType::Sentinel) return {};
 
     Array<FixedString> ids;
     for (auto const& resource : bank->Container.Banks[(unsigned)type]->Resources) {
