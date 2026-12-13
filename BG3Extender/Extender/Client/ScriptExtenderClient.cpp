@@ -251,6 +251,9 @@ void ScriptExtender::OnGameStateChanged(GameState fromState, GameState toState)
     }
 
     case GameState::LoadModule:
+        // Stats load replaces the Lua state and its windows on a worker thread; don't draw them
+        // from the client thread meanwhile. OnStatsLoad() enables the UI again.
+        gExtender->IMGUI().EnableUI(false);
         gExtender->InitRuntimeLogging();
         break;
 
@@ -275,6 +278,7 @@ void ScriptExtender::OnGameStateChanged(GameState fromState, GameState toState)
         break;
 
     case GameState::UnloadModule:
+        gExtender->IMGUI().EnableUI(false);
         stats::gStatStructureCache.Invalidate();
         stats::gStatStructureCache.GetValuePool().Clear();
         break;
