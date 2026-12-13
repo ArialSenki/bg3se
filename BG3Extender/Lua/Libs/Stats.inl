@@ -222,8 +222,16 @@ void UpdateTreasureTable(lua_State* L)
     bool isNew = (table == nullptr);
 
     lua_pushvalue(L, 1);
-    LuaRead(L, table);
+    // Read into a separate table, so an error (eg. unknown category) doesn't leave the live one half-updated
+    TreasureTable updated{};
+    LuaRead(L, updated);
     lua_pop(L, 1);
+
+    if (isNew) {
+        table = GameAlloc<TreasureTable>();
+    }
+
+    *table = std::move(updated);
 
     if (isNew) {
         stats->TreasureTables.Insert(table);
@@ -251,8 +259,16 @@ void UpdateTreasureCategory(lua_State* L, FixedString const& name)
     bool isNew = (category == nullptr);
 
     lua_pushvalue(L, 2);
-    LuaRead(L, category);
+    TreasureCategory updated{};
+    LuaRead(L, updated);
     lua_pop(L, 1);
+
+    if (isNew) {
+        category = GameAlloc<TreasureCategory>();
+    }
+
+    category->Category = updated.Category;
+    category->Items = std::move(updated.Items);
 
     if (isNew) {
         stats->TreasureCategories.Insert(category);
@@ -393,30 +409,45 @@ Object* Get(lua_State * L, char const* statName, std::optional<int> /*level*/, s
 
 BoostPrototype* GetCachedBoost(lua_State * L, Guid id)
 {
-    auto proto = (*GetStaticSymbols().eoc__BoostPrototypeManager)->Boosts.try_get(id);
+    auto manager = GetStaticSymbols().eoc__BoostPrototypeManager;
+    if (!manager || !*manager) return nullptr;
+
+    auto proto = (*manager)->Boosts.try_get(id);
     return proto ? *proto : nullptr;
 }
 
 SpellPrototype* GetCachedSpell(lua_State * L, FixedString name)
 {
-    auto proto = (*GetStaticSymbols().eoc__SpellPrototypeManager)->Spells.try_get(name);
+    auto manager = GetStaticSymbols().eoc__SpellPrototypeManager;
+    if (!manager || !*manager) return nullptr;
+
+    auto proto = (*manager)->Spells.try_get(name);
     return proto ? *proto : nullptr;
 }
 
 StatusPrototype* GetCachedStatus(lua_State * L, FixedString name)
 {
-    auto proto = (*GetStaticSymbols().eoc__StatusPrototypeManager)->Statuses.try_get(name);
+    auto manager = GetStaticSymbols().eoc__StatusPrototypeManager;
+    if (!manager || !*manager) return nullptr;
+
+    auto proto = (*manager)->Statuses.try_get(name);
     return proto ? *proto : nullptr;
 }
 
 PassivePrototype* GetCachedPassive(lua_State * L, FixedString name)
 {
-    return (*GetStaticSymbols().eoc__PassivePrototypeManager)->Passives.try_get(name);
+    auto manager = GetStaticSymbols().eoc__PassivePrototypeManager;
+    if (!manager || !*manager) return nullptr;
+
+    return (*manager)->Passives.try_get(name);
 }
 
 InterruptPrototype* GetCachedInterrupt(lua_State * L, FixedString name)
 {
-    return (*GetStaticSymbols().eoc__InterruptPrototypeManager)->Interrupts.try_get(name);
+    auto manager = GetStaticSymbols().eoc__InterruptPrototypeManager;
+    if (!manager || !*manager) return nullptr;
+
+    return (*manager)->Interrupts.try_get(name);
 }
 
 bool CopyStats(Object* obj, FixedString const& copyFrom)

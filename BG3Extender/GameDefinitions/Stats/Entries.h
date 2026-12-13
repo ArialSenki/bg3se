@@ -237,7 +237,7 @@ struct TreasureCategory
 {
     FixedString Category;
     Vector<TreasureCategoryItem*> Items;
-    uint64_t Unknown[3];
+    uint64_t Unknown[3]{ 0 };
 
     inline FixedString const& GetElementName() const
     {

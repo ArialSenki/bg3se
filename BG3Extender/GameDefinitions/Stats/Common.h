@@ -156,6 +156,12 @@ public:
         auto idx = it - Values.begin();
         Values.erase(it);
 
+        // Otherwise the name would refer to the previous element after the shift below
+        auto handle = NameToHandle.try_get(f->GetElementName());
+        if (handle && *handle == idx) {
+            NameToHandle.remove(f->GetElementName());
+        }
+
         for (auto& h : NameToHandle.values()) {
             if (h >= idx) {
                 h--;
