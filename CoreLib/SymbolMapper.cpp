@@ -5,6 +5,8 @@
 #include <psapi.h>
 #include <DbgHelp.h>
 #include <CoreLib/tinyxml2.h>
+#include <emmintrin.h>
+#include <intrin.h>
 
 #undef DEBUG_MAPPINGS
 
@@ -134,71 +136,48 @@ bool Pattern::MatchPattern(uint8_t const * start) const
     return true;
 }
 
-void Pattern::ScanPrefix1(uint8_t const * start, uint8_t const * end, std::function<ScanAction (uint8_t const *)> callback) const
-{
-    uint8_t initial = pattern_[0].pattern;
-
-    for (auto p = start; p < end; p++) {
-        if (*p == initial) {
-            if (MatchPattern(p)) {
-                auto action = callback(p);
-                if (action == ScanAction::Finish) return;
-            }
-        }
-    }
-}
-
-void Pattern::ScanPrefix2(uint8_t const * start, uint8_t const * end, std::function<ScanAction (uint8_t const *)> callback) const
-{
-    uint16_t initial = pattern_[0].pattern
-        | (pattern_[1].pattern << 8);
-
-    for (auto p = start; p < end; p++) {
-        if (*reinterpret_cast<uint16_t const *>(p) == initial) {
-            if (MatchPattern(p)) {
-                auto action = callback(p);
-                if (action == ScanAction::Finish) return;
-            }
-        }
-    }
-}
-
-void Pattern::ScanPrefix4(uint8_t const * start, uint8_t const * end, std::function<ScanAction (uint8_t const *)> callback) const
-{
-    uint32_t initial = pattern_[0].pattern
-        | (pattern_[1].pattern << 8)
-        | (pattern_[2].pattern << 16)
-        | (pattern_[3].pattern << 24);
-
-    for (auto p = start; p < end; p++) {
-        if (*reinterpret_cast<uint32_t const *>(p) == initial) {
-            if (MatchPattern(p)) {
-                auto action = callback(p);
-                if (action == ScanAction::Finish) return;
-            }
-        }
-    }
-}
-
 void Pattern::Scan(uint8_t const * start, size_t length, std::function<ScanAction (uint8_t const *)> callback) const
 {
-    // Check prefix length
-    auto prefixLength = 0;
-    for (auto i = 0; i < pattern_.size(); i++) {
-        if (pattern_[i].mask == 0xff) {
-            prefixLength++;
-        } else {
-            break;
+    if (pattern_.empty() || length < pattern_.size()) return;
+
+    // Positions of the first exact bytes (if there are fewer than 4, the last one is repeated)
+    size_t pos[4]{ 0, 0, 0, 0 };
+    size_t numPos = 0;
+    for (size_t i = 0; i < pattern_.size() && numPos < 4; i++) {
+        if (pattern_[i].mask == 0xff) pos[numPos++] = i;
+    }
+    for (size_t i = std::max<size_t>(numPos, 1); i < 4; i++) {
+        pos[i] = pos[i - 1];
+    }
+
+    auto p = start;
+    auto end = start + length - pattern_.size();
+
+    // Check 16 addresses at once; the code of the game is scanned once for each mapping
+    if (numPos > 0) {
+        __m128i bytes[4];
+        for (size_t i = 0; i < 4; i++) {
+            bytes[i] = _mm_set1_epi8((char)pattern_[pos[i]].pattern);
+        }
+
+        auto compare = [&](size_t i) {
+            return _mm_cmpeq_epi8(_mm_loadu_si128(reinterpret_cast<__m128i const *>(p + pos[i])), bytes[i]);
+        };
+
+        for (; end - p >= 16; p += 16) {
+            auto equal = _mm_and_si128(_mm_and_si128(compare(0), compare(1)), _mm_and_si128(compare(2), compare(3)));
+            auto matches = (unsigned long)_mm_movemask_epi8(equal);
+            while (matches != 0) {
+                unsigned long index;
+                _BitScanForward(&index, matches);
+                matches &= matches - 1;
+                if (MatchPattern(p + index) && callback(p + index) == ScanAction::Finish) return;
+            }
         }
     }
 
-    auto end = start + length - pattern_.size();
-    if (prefixLength >= 4) {
-        ScanPrefix4(start, end, callback);
-    } else if (prefixLength >= 2) {
-        ScanPrefix2(start, end, callback);
-    } else {
-        ScanPrefix1(start, end, callback);
+    for (; p < end; p++) {
+        if (MatchPattern(p) && callback(p) == ScanAction::Finish) return;
     }
 }
 
