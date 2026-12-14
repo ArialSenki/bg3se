@@ -209,9 +209,17 @@ bool Validate(lua_State* L)
     return pm.ValidateObject(meta.Ptr);
 }
 
+void CheckLifetime(lua_State* L, CppObjectMetadata const& meta)
+{
+    if (!meta.Lifetime.IsAlive(L)) {
+        luaL_error(L, "Param 1: got %s whose lifetime has expired", GetDebugName(meta));
+    }
+}
+
 UserReturn Serialize(lua_State* L)
 {
     auto meta = lua_get_lightcppany(L, 1);
+    CheckLifetime(L, meta);
 
     switch (meta.MetatableTag) {
         case MetatableTag::ObjectRef:
@@ -250,6 +258,7 @@ UserReturn Serialize(lua_State* L)
 void Unserialize(lua_State* L)
 {
     auto meta = lua_get_lightcppany(L, 1);
+    CheckLifetime(L, meta);
     luaL_checktype(L, 2, LUA_TTABLE);
 
     switch (meta.MetatableTag) {

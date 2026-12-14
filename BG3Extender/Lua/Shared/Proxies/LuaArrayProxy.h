@@ -83,7 +83,10 @@ public:
                 }
                 return true;
             } else if (arrayIndex == size + 1) {
-                obj->push_back(get<T>(L, luaIndex));
+                // arr[#arr + 1] = nil does nothing, like in a Lua table
+                if (lua_type(L, luaIndex) != LUA_TNIL) {
+                    obj->push_back(get<T>(L, luaIndex));
+                }
                 return true;
             } else {
                 return false;
@@ -178,7 +181,9 @@ public:
                 }
                 return true;
             } else if (arrayIndex == size + 1) {
-                obj->PushBack(get<T>(L, luaIndex));
+                if (lua_type(L, luaIndex) != LUA_TNIL) {
+                    obj->PushBack(get<T>(L, luaIndex));
+                }
                 return true;
             } else {
                 return false;
