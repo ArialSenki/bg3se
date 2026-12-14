@@ -34,18 +34,6 @@ namespace bg3se
         originalVmt_ = *vmt_;
 
         ROWriteAnchor<NodeVMT> _(vmt_);
-        if (options_.WrapIsValid) {
-            vmt_->IsValid = &s_WrappedIsValid;
-        }
-
-        if (options_.WrapPushDownTuple) {
-            vmt_->PushDownTuple = &s_WrappedPushDownTuple;
-        }
-
-        if (options_.WrapPushDownTupleDelete) {
-            vmt_->PushDownTupleDelete = &s_WrappedPushDownTupleDelete;
-        }
-
         if (options_.WrapInsertTuple) {
             vmt_->InsertTuple = &s_WrappedInsertTuple;
         }
@@ -65,21 +53,6 @@ namespace bg3se
         *vmt_ = originalVmt_;
     }
 
-    bool NodeVMTWrapper::WrappedIsValid(Node * node, SmallTuple * tuple, uint32_t adapter)
-    {
-        return originalVmt_.IsValid(node, tuple, adapter);
-    }
-
-    void NodeVMTWrapper::WrappedPushDownTuple(Node * node, SmallTuple* tuple, uint32_t adapter, EntryPoint which)
-    {
-        originalVmt_.PushDownTuple(node, tuple, adapter, which);
-    }
-
-    void NodeVMTWrapper::WrappedPushDownTupleDelete(Node * node, SmallTuple* tuple, uint32_t adapter, EntryPoint which)
-    {
-        originalVmt_.PushDownTupleDelete(node, tuple, adapter, which);
-    }
-
     void NodeVMTWrapper::WrappedInsertTuple(Node * node, TuplePtrLL * tuple)
     {
         originalVmt_.InsertTuple(node, tuple);
@@ -93,21 +66,6 @@ namespace bg3se
     bool NodeVMTWrapper::WrappedCallQuery(Node * node, OsiArgumentDesc * args)
     {
         return originalVmt_.CallQuery(node, args);
-    }
-
-    bool NodeVMTWrapper::s_WrappedIsValid(Node * node, SmallTuple* tuple, uint32_t adapter)
-    {
-        return gNodeVMTWrappers->WrappedIsValid(node, tuple, adapter);
-    }
-
-    void NodeVMTWrapper::s_WrappedPushDownTuple(Node * node, SmallTuple* tuple, uint32_t adapter, EntryPoint which)
-    {
-        gNodeVMTWrappers->WrappedPushDownTuple(node, tuple, adapter, which);
-    }
-
-    void NodeVMTWrapper::s_WrappedPushDownTupleDelete(Node * node, SmallTuple* tuple, uint32_t adapter, EntryPoint which)
-    {
-        gNodeVMTWrappers->WrappedPushDownTupleDelete(node, tuple, adapter, which);
     }
 
     void NodeVMTWrapper::s_WrappedInsertTuple(Node * node, TuplePtrLL * tuple)
@@ -125,17 +83,19 @@ namespace bg3se
         return gNodeVMTWrappers->WrappedCallQuery(node, args);
     }
 
+    // Osiris calls IsValid/PushDownTuple on every rule it evaluates; leave those alone,
+    // only the functions that Lua can subscribe to need a wrapper
     NodeWrapOptions VMTWrapOptions[(unsigned)NodeType::Max + 1] = {
-        { false, false, false, false, false, false }, // None
-        { true, false, false, true, true, false }, // Database
-        { true, false, false, true, true, false }, // Proc
-        { true, false, false, false, false, true }, // DivQuery
-        { true, true, true, false, false, false }, // And
-        { true, true, true, false, false, false }, // NotAnd
-        { true, true, true, false, false, false }, // RelOp
-        { true, true, true, false, false, false }, // Rule
-        { true, false, false, false, false, false }, // InternalQuery
-        { true, false, false, false, false, false } // UserQuery
+        { false, false, false }, // None
+        { true, true, false }, // Database
+        { true, true, false }, // Proc
+        { false, false, true }, // DivQuery
+        { false, false, false }, // And
+        { false, false, false }, // NotAnd
+        { false, false, false }, // RelOp
+        { false, false, false }, // Rule
+        { false, false, false }, // InternalQuery
+        { false, false, false } // UserQuery
     };
 
     NodeVMTWrappers::NodeVMTWrappers(NodeVMT ** vmts)
@@ -168,29 +128,6 @@ namespace bg3se
         NodeType type = GetType(node);
         se_assert(type >= NodeType::Database && type <= NodeType::Max);
         return *wrappers_[(unsigned)type].get();
-    }
-
-    bool NodeVMTWrappers::WrappedIsValid(Node * node, SmallTuple* tuple, uint32_t adapter)
-    {
-        auto & wrapper = GetWrapper(node);
-
-        bool succeeded = wrapper.WrappedIsValid(node, tuple, adapter);
-
-        return succeeded;
-    }
-
-    void NodeVMTWrappers::WrappedPushDownTuple(Node * node, SmallTuple* tuple, uint32_t adapter, EntryPoint which)
-    {
-        auto & wrapper = GetWrapper(node);
-
-        wrapper.WrappedPushDownTuple(node, tuple, adapter, which);
-    }
-
-    void NodeVMTWrappers::WrappedPushDownTupleDelete(Node * node, SmallTuple* tuple, uint32_t adapter, EntryPoint which)
-    {
-        auto & wrapper = GetWrapper(node);
-
-        wrapper.WrappedPushDownTupleDelete(node, tuple, adapter, which);
     }
 
     void NodeVMTWrappers::WrappedInsertTuple(Node * node, TuplePtrLL * tuple)
