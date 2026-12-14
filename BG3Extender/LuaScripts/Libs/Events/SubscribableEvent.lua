@@ -208,7 +208,12 @@ if Ext.Config.PerfMessagesEnabled then
     -- Separate profiler-enabled version for perf reasons
     function SubscribableEvent:Dispatch(event, handler)
         local startTime = Ext.Timer.MicrosecTime()
-        local ok, result = xpcall(function (ev) Ext.Utils.Profile(handler, ev) end, debug.traceback, event)
+        local ok, result
+        if Ext.Config.ProfilerEnabled then
+            ok, result = xpcall(function (ev) Ext.Utils.Profile(handler, ev) end, debug.traceback, event)
+        else
+            ok, result = xpcall(handler, debug.traceback, event)
+        end
         local took = Ext.Timer.MicrosecTime() - startTime
         if not ok then
             Ext.Log.PrintError("Error while dispatching event " .. self.Name .. ": ", result)
