@@ -43,6 +43,10 @@ private:
     ExtenderProtocol * protocol_{ nullptr };
     // List of clients that support the extender protocol
     std::unordered_map<PeerId, net::ProtoVersion> peerVersions_;
+    // Clients without the extender that were already reported in the log
+    std::unordered_set<PeerId> warnedPeers_;
+
+    void WarnUnsupportedPeer(PeerId peerId);
 };
 
 END_NS()

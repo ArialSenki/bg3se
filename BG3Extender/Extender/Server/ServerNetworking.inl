@@ -53,6 +53,7 @@ void ExtenderProtocol::ProcessExtenderMessage(net::MessageContext& context, net:
 void NetworkManager::Reset()
 {
     peerVersions_.clear();
+    warnedPeers_.clear();
 }
 
 bool NetworkManager::LocalPeerOnly() const
@@ -88,6 +89,15 @@ std::optional<net::ProtoVersion> NetworkManager::GetPeerVersion(PeerId peerId) c
 void NetworkManager::AllowExtenderMessages(PeerId peerId, net::ProtoVersion version)
 {
     peerVersions_.insert_or_assign(peerId, version);
+    warnedPeers_.erase(peerId);
+}
+
+void NetworkManager::WarnUnsupportedPeer(PeerId peerId)
+{
+    // Variables are broadcast every tick, so only warn once per player
+    if (warnedPeers_.insert(peerId).second) {
+        WARN("Not broadcasting messages to peer %d as it does not understand extender protocol!", peerId);
+    }
 }
 
 
@@ -202,7 +212,7 @@ void NetworkManager::Broadcast(net::ExtenderMessage * msg, UserId excludeUserId,
                 peerIds.push_back(peerId);
             }
         } else {
-            WARN("Not broadcasting message to peer %d as it does not understand extender protocol!", peerId);
+            WarnUnsupportedPeer(peerId);
         }
     }
 
@@ -221,7 +231,7 @@ void NetworkManager::BroadcastToConnectedPeers(net::ExtenderMessage* msg, UserId
                 peerIds.push_back(peerId);
             }
         } else {
-            WARN("Not broadcasting message to peer %d as it does not understand extender protocol!", peerId);
+            WarnUnsupportedPeer(peerId);
         }
     }
 

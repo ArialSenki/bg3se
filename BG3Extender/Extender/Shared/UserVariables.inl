@@ -371,7 +371,10 @@ bool UserVariableSyncWriter::MakeSyncMessage()
         if (contextType_ == ContextType::Server) {
             syncMsg_ = gExtender->GetServer().GetNetworkManager().GetFreeMessage();
         } else {
-            syncMsg_ = gExtender->GetClient().GetNetworkManager().GetFreeMessage();
+            // This is retried every tick, so don't log an error each time if the host has no extender
+            auto& network = gExtender->GetClient().GetNetworkManager();
+            if (!network.CanSendExtenderMessages()) return false;
+            syncMsg_ = network.GetFreeMessage();
         }
 
         if (syncMsg_) {
