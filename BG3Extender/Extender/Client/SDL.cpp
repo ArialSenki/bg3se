@@ -51,6 +51,7 @@ void SDLManager::DisableHooks()
     QuitHook_.Unwrap();
     QuitSubSystemHook_.Unwrap();
     PollEventHook_.Unwrap();
+    IsTextInputActiveHook_.Unwrap();
     StartTextInputHook_.Unwrap();
     StopTextInputHook_.Unwrap();
     DetourTransactionCommit();
@@ -131,6 +132,9 @@ void SDLManager::SDLQuitSubSystemHooked(decltype(SDL_QuitSubSystem)* wrapped, ui
 int SDLManager::SDLPollEventHooked(SDLPollEventProc* wrapped, SDL_Event* event)
 {
     UpdateRotationCursor();
+    // Only asks whether there are pending events
+    if (!event) return wrapped(event);
+
     if (!injectedEvents_.empty()) {
         std::lock_guard _(injectedEventMutex_);
         *event = *injectedEvents_.begin();
@@ -138,15 +142,20 @@ int SDLManager::SDLPollEventHooked(SDLPollEventProc* wrapped, SDL_Event* event)
         return 1;
     }
 
-    int result = wrapped(event);
-    // Focus cleanup must see raw SDL events before ImGui or Lua can consume them.
-    if (result == 1 && event && event->type == SDL_WINDOWEVENT
-        && event->window.event == SDL_WINDOWEVENT_FOCUS_LOST) {
-        OnCursorFocusLost(event->window.windowID);
-    }
-    result = SDLPollEventSEH(event, result);
+    // The game stops reading input for the frame at the first 0. Returning 0 for each event
+    // used by a mod window or cancelled by a mod would leave the rest for the next frames,
+    // so skip those events and only return 0 once the queue is empty.
+    while (wrapped(event) == 1) {
+        // Focus cleanup must see raw SDL events before ImGui or Lua can consume them.
+        if (event->type == SDL_WINDOWEVENT
+            && event->window.event == SDL_WINDOWEVENT_FOCUS_LOST) {
+            OnCursorFocusLost(event->window.windowID);
+        }
 
-    return result;
+        if (SDLPollEventSEH(event, 1) == 1) return 1;
+    }
+
+    return 0;
 }
 
 int SDLManager::SDLPollEventSEH(SDL_Event* event, int result)

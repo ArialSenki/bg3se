@@ -105,6 +105,14 @@ bool IsEventCancelable(SDL_Event* event)
         || event->type == SDL_CONTROLLERBUTTONUP;
 }
 
+// Mouse movement and most other SDL events have no Lua event
+bool HasLuaEvent(SDL_Event* event)
+{
+    return IsEventCancelable(event)
+        || event->type == SDL_CONTROLLERAXISMOTION
+        || (event->type == SDL_WINDOWEVENT && event->window.event == SDL_WINDOWEVENT_RESIZED);
+}
+
 void ExtensionState::FireInputEvent(SDL_Event* event, int* result)
 {
     EventResult res{ EventResult::Successful };
@@ -188,7 +196,7 @@ void ExtensionState::OnInputEvent(SDL_Event* event, int& result)
     if (Lua && IsEventCancelable(event)) {
         ContextGuard ctx(ContextType::Client);
         FireInputEvent(event, &result);
-    } else {
+    } else if (HasLuaEvent(event)) {
         deferredInputEvents_.push(*event);
     }
 }
