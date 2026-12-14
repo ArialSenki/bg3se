@@ -121,7 +121,7 @@ private:
     ContextType contextType_;
     UserVarClass varClass_;
 
-    void AppendToSyncMessage(Guid const& entity, FixedString const& key, UserVariable const& value);
+    bool AppendToSyncMessage(Guid const& entity, FixedString const& key, UserVariable const& value);
     void FlushSyncQueue(Array<SyncRequest>& queue);
     bool MakeSyncMessage();
     void SendSyncs();

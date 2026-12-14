@@ -327,11 +327,11 @@ void UserVariableSyncWriter::DeferredSync(Guid const& entity, FixedString const&
     });
 }
 
-void UserVariableSyncWriter::AppendToSyncMessage(Guid const& entity, FixedString const& key, UserVariable const& value)
+bool UserVariableSyncWriter::AppendToSyncMessage(Guid const& entity, FixedString const& key, UserVariable const& value)
 {
     if (syncMsgBudget_ > SyncMessageBudget) {
         SendSyncs();
-        MakeSyncMessage();
+        if (!MakeSyncMessage()) return false;
     }
 
     auto var = syncMsg_->GetMessage().mutable_user_vars()->add_vars();
@@ -345,6 +345,7 @@ void UserVariableSyncWriter::AppendToSyncMessage(Guid const& entity, FixedString
     var->set_key(key.GetString());
     value.ToNetMessage(*var);
     syncMsgBudget_ += value.Budget() + key.GetLength();
+    return true;
 }
 
 void UserVariableSyncWriter::FlushSyncQueue(Array<SyncRequest>& queue)
@@ -355,7 +356,8 @@ void UserVariableSyncWriter::FlushSyncQueue(Array<SyncRequest>& queue)
         auto value = vars_->Get(req.Entity, req.Variable);
         if (value && value->Dirty) {
             USER_VAR_DBG("Flush sync var %s/%s", req.Entity.ToString().c_str(), req.Variable.GetString());
-            AppendToSyncMessage(req.Entity, req.Variable, *value);
+            // No free message; variables already sent are no longer dirty, so the rest go out next time
+            if (!AppendToSyncMessage(req.Entity, req.Variable, *value)) return;
             value->Dirty = false;
         }
     }
