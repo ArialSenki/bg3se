@@ -162,8 +162,12 @@ namespace bg3se
 
     bool ExtensionStateBase::LoadConfig(Module const & mod, STDString const & configText, ExtensionModConfig & config)
     {
+        // Some editors save a UTF-8 BOM, which the parser doesn't accept
+        auto text = configText.c_str();
+        if (configText.starts_with("\xEF\xBB\xBF")) text += 3;
+
         Document root;
-        if (root.Parse(configText.data()).HasParseError()) {
+        if (root.Parse(text).HasParseError() || !root.IsObject()) {
             OsiError("Unable to parse configuration for mod '" << mod.Info.Name << "'");
             return false;
         }
