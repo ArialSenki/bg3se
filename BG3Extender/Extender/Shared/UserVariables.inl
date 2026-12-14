@@ -528,13 +528,26 @@ void UserVariableManager::SavegameVisit(ObjectVisitor* visitor)
                 cache_->Flush();
             }
 
+            // Variables set to nil and entities without persistent variables would stay in the savegame forever
+            auto needsSave = [this](auto const& kv) {
+                auto proto = GetPrototype(kv.Key());
+                return proto && proto->Has(UserVariableFlags::Persistent) && kv.Value().Type != UserVariableType::Null;
+            };
+
             for (auto& entity : vars_) {
-                if (visitor->EnterNode(GFS.strEntityVariables, GFS.strEntity)) {
+                bool hasVars{ false };
+                for (auto& kv : entity.Value().Vars) {
+                    if (needsSave(kv)) {
+                        hasVars = true;
+                        break;
+                    }
+                }
+
+                if (hasVars && visitor->EnterNode(GFS.strEntityVariables, GFS.strEntity)) {
                     visitor->VisitGuid(GFS.strEntity, const_cast<Guid&>(entity.Key()), Guid::Null);
 
                     for (auto& kv : entity.Value().Vars) {
-                        auto proto = GetPrototype(kv.Key());
-                        if (proto && proto->Has(UserVariableFlags::Persistent)) {
+                        if (needsSave(kv)) {
                             if (visitor->EnterNode(GFS.strVariable, GFS.strName)) {
                                 visitor->VisitFixedString(GFS.strName, const_cast<FixedString&>(kv.Key()), GFS.strEmpty);
                                 USER_VAR_DBG("Savegame persist var %s/%s", entity.Key().ToString().c_str(), kv.Key().GetString());
@@ -675,7 +688,7 @@ void ModVariableMap::SavegameVisit(ObjectVisitor* visitor)
     } else {
         for (auto& kv : vars_) {
             auto proto = GetPrototype(kv.Key());
-            if (proto && proto->Has(UserVariableFlags::Persistent)) {
+            if (proto && proto->Has(UserVariableFlags::Persistent) && kv.Value().Type != UserVariableType::Null) {
                 if (visitor->EnterNode(GFS.strVariable, GFS.strName)) {
                     visitor->VisitFixedString(GFS.strName, const_cast<FixedString&>(kv.Key()), GFS.strEmpty);
                     USER_VAR_DBG("Savegame persist var %s/%s", moduleUuid_.ToString().c_str(), kv.Key().GetString());
