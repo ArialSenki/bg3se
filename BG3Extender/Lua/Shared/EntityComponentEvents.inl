@@ -70,6 +70,7 @@ EntityComponentEventHooks::ComponentHooks& EntityComponentEventHooks::AddCompone
     auto index = (uint16_t)type;
     if (!hookedComponentMask_[index]) {
         hookedComponentMask_.Set(index);
+        hasOneFrameHooks_ = hasOneFrameHooks_ || ecs::IsOneFrame(type);
         while (hookedComponents_.size() <= index) {
             hookedComponents_.push_back(ComponentHooks{});
         }
@@ -135,6 +136,10 @@ bool EntityComponentEventHooks::Unsubscribe(SubscriptionIndex index)
                     entityHooks->ordered_remove_at(i);
                     break;
                 }
+            }
+
+            if (entityHooks->empty()) {
+                pool.EntityHooks.remove(sub->Entity);
             }
         }
     }

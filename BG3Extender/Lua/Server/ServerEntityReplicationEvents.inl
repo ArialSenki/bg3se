@@ -74,6 +74,10 @@ bool ServerEntityReplicationEventHooks::Unsubscribe(SubscriptionIndex index)
                     break;
                 }
             }
+
+            if (entityHooks->empty()) {
+                pool.EntityHooks.remove(sub->Entity);
+            }
         }
     }
 

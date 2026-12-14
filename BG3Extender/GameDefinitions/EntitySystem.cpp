@@ -1403,17 +1403,19 @@ void* EntitySystemHelpersBase::GetRawSingleton(ExtComponentType type)
         return nullptr;
     }
 
-    auto const& storage = query.EntityStorages.values()[0];
-    if (storage.Storage->InstanceToPageMap.empty()) {
-        return nullptr;
+    // The storage the entity was in stays in the query (empty) after the entity gets another component
+    for (auto const& storage : query.EntityStorages.values()) {
+        if (storage.Storage->InstanceToPageMap.empty()) continue;
+
+        auto page = storage.Storage->InstanceToPageMap.values()[0];
+        auto component = storage.Storage->GetComponent(page, storage.GetComponentIndex(0), meta.InlineSize);
+        if (component && meta.IsProxy) {
+            component = DereferenceProxyComponent(component);
+        }
+        return component;
     }
 
-    auto page = storage.Storage->InstanceToPageMap.values()[0];
-    auto component = storage.Storage->GetComponent(page, storage.GetComponentIndex(0), meta.InlineSize);
-    if (component && meta.IsProxy) {
-        component = DereferenceProxyComponent(component);
-    }
-    return component;
+    return nullptr;
 }
 
 EntityHandle EntitySystemHelpersBase::GetSingletonEntity(ExtComponentType type)
@@ -1430,12 +1432,13 @@ EntityHandle EntitySystemHelpersBase::GetSingletonEntity(ExtComponentType type)
         return {};
     }
 
-    auto const& storage = query.EntityStorages.values()[0];
-    if (storage.Storage->InstanceToPageMap.empty()) {
-        return {};
+    for (auto const& storage : query.EntityStorages.values()) {
+        if (!storage.Storage->InstanceToPageMap.empty()) {
+            return storage.Storage->InstanceToPageMap.keys()[0];
+        }
     }
 
-    return storage.Storage->InstanceToPageMap.keys()[0];
+    return {};
 }
 
 SystemTypeEntry* EntitySystemHelpersBase::GetSystemEntry(ExtSystemType type)
@@ -1645,6 +1648,7 @@ void EntitySystemHelpersBase::ThrowECBFlushEvents()
     OPTICK_EVENT();
     auto world = GetEntityWorld();
     auto& hooks = state->GetLua()->GetComponentEventHooks();
+    if (!hooks.HasOneFrameHooks()) return;
 
     for (auto& ecb : world->CommandBuffers) {
         for (unsigned i = 0; i < ecb.Data.EntityChanges.size(); i++) {
@@ -1653,7 +1657,7 @@ void EntitySystemHelpersBase::ThrowECBFlushEvents()
 
             for (unsigned j = 0; j < entityChanges.Store.size(); j++) {
                 auto const& upd = entityChanges.Store[j];
-                if (upd.Index) {
+                if (upd.Index && hooks.IsHooked(upd.ComponentTypeId)) {
                     auto typeInfo = GetComponentMeta(upd.ComponentTypeId);
                     if (typeInfo && typeInfo->OneFrame) {
                         hooks.OnEntityEvent(*world, entity, upd.ComponentTypeId, lua::EntityComponentEvent::Create, nullptr);

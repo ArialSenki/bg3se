@@ -30,6 +30,17 @@ public:
 
     void OnComponentCreated(ecs::ComponentTypeIndex const& type, ecs::EntityRef* entity, void* component);
     void OnComponentDestroyed(ecs::ComponentTypeIndex const& type, ecs::EntityRef* entity, void* component);
+    // One-frame components have no engine callbacks, so their events need a scan of each command buffer
+    inline bool HasOneFrameHooks() const
+    {
+        return hasOneFrameHooks_;
+    }
+
+    inline bool IsHooked(ecs::ComponentTypeIndex type) const
+    {
+        return hookedComponentMask_[(unsigned)type];
+    }
+
     void OnEntityEvent(ecs::EntityWorld& world, EntityHandle entity, ecs::ComponentTypeIndex type, EntityComponentEvent events, void* component);
 
 private:
@@ -61,6 +72,7 @@ private:
 
     State& state_;
     BitSet<> hookedComponentMask_;
+    bool hasOneFrameHooks_{ false };
     Array<ComponentHooks> hookedComponents_;
     SaltedPool<ComponentHook> subscriptions_;
     ecs::EntityWorld* world_{ nullptr };
