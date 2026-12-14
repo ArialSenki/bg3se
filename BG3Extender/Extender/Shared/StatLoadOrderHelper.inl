@@ -63,8 +63,12 @@ void StatLoadOrderHelper::OnStatFileOpened(Path const& path)
 
         auto modIt = modDirectoryToModMap_.find(match[1].str().c_str());
         if (modIt != modDirectoryToModMap_.end()) {
-            OnStatFileOpened();
-            statLastTxtMod_ = modIt->second;
+            // This goes through every stats entry, so only do it once the files of the
+            // previous mod are done; until then all new entries are from the same mod
+            if (modIt->second != statLastTxtMod_) {
+                OnStatFileOpened();
+                statLastTxtMod_ = modIt->second;
+            }
         } else {
             WARN("Unable to resolve mod while loading stats .txt: %s", path.FullPath.c_str());
         }
