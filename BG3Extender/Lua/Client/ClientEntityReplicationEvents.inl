@@ -62,7 +62,14 @@ EntityReplicationEventHooks::ReplicationHooks* ClientEntityReplicationEventHooks
 {
     auto index = (unsigned)type;
     if (!hookedReplicationComponentMask_[index]) {
-        auto& peer = GetStaticSymbols().GetEoCClient()->GameClient->ReplicationPeer;
+        // There is no game client in the main menu
+        auto client = GetStaticSymbols().GetEoCClient()->GameClient;
+        if (!client) {
+            ERR("Can't subscribe to component changes before a session is loaded");
+            return nullptr;
+        }
+
+        auto& peer = client->ReplicationPeer;
         auto deserializer = peer.Deserializers.try_get((uint16_t)type);
         if (!deserializer) {
             auto name = state_.GetEntitySystemHelpers().GetComponentName(type);
@@ -118,7 +125,15 @@ void ClientEntityReplicationEventHooks::RemoveComponentType(ecs::ReplicationType
     auto index = (unsigned)type;
     if (!hookedReplicationComponentMask_[index]) return;
 
-    auto& peer = GetStaticSymbols().GetEoCClient()->GameClient->ReplicationPeer;
+    // The trackers are gone with the client
+    auto client = GetStaticSymbols().GetEoCClient()->GameClient;
+    if (!client) {
+        hookedReplicationComponents_[index] = ReplicationHooks{};
+        hookedReplicationComponentMask_.Clear(index);
+        return;
+    }
+
+    auto& peer = client->ReplicationPeer;
     auto& trackers = peer.Deserializers[(uint16_t)type]->FieldTrackers;
 
     // Restore original trackers
