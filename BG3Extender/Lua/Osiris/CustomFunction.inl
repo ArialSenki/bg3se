@@ -149,7 +149,8 @@ bool ServerState::QueryInternal(char const* mod, char const* name, RegistryEntry
                 if (lua_isnil(L, stackIndex)) {
                     numNulls++;
                 } else {
-                    LuaToOsi(L, stackIndex, param->Value, signature[paramIndex].Type);
+                    // Osiris reads the value after it's popped from the Lua stack
+                    LuaToOsi(L, stackIndex, param->Value, signature[paramIndex].Type, false, true);
                 }
 
                 numParams++;

@@ -12,7 +12,7 @@ class ServerState;
 
 void LuaToOsi(lua_State * L, int i, TypedValue & tv, ValueType osiType, bool allowNil = false);
 TypedValue * LuaToOsi(lua_State * L, int i, ValueType osiType, bool allowNil = false);
-void LuaToOsi(lua_State * L, int i, OsiArgumentValue & arg, ValueType osiType, bool allowNil = false, bool reuseStrings = false);
+void LuaToOsi(lua_State * L, int i, OsiArgumentValue & arg, ValueType osiType, bool allowNil = false, bool copyStrings = false);
 void OsiToLua(lua_State * L, OsiArgumentValue const & arg);
 void OsiToLua(lua_State * L, TypedValue const & tv);
 OsiFunctionDef const* LookupOsiFunction(STDString const& name, uint32_t arity);

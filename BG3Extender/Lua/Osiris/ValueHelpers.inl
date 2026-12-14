@@ -279,18 +279,11 @@ int64_t LuaToInt(lua_State* L, int i, int type)
     return 0;
 }
 
-char * LuaToString(lua_State* L, int i, int type, char* reuseString)
+// The returned string is only valid while the value is on the Lua stack
+char const* LuaToString(lua_State* L, int i, int type)
 {
     if (type == LUA_TSTRING) {
-        if (reuseString != nullptr) {
-            size_t len;
-            auto s = lua_tolstring(L, i, &len);
-            strncpy_s(reuseString, 0x100, s, len);
-            return reuseString;
-        } else {
-            // TODO - not sure if we're the owners of the string or the TypedValue is
-            return _strdup(lua_tostring(L, i));
-        }
+        return lua_tostring(L, i);
     } else {
         luaL_error(L, "String expected for argument %d, got %s", i, GetDebugName(L, i));
     }
@@ -333,7 +326,8 @@ void LuaToOsi(lua_State * L, int i, TypedValue & tv, ValueType osiType, bool all
 
     case ValueType::String:
     case ValueType::GuidString:
-        tv.SetValue(osiType, LuaToString(L, i, type, nullptr));
+        // The Osiris string table makes its own copy
+        tv.SetValue(osiType, LuaToString(L, i, type));
         break;
 
     default:
@@ -349,7 +343,7 @@ TypedValue * LuaToOsi(lua_State * L, int i, ValueType osiType, bool allowNil)
     return tv;
 }
 
-void LuaToOsi(lua_State * L, int i, OsiArgumentValue & arg, ValueType osiType, bool allowNil, bool reuseStrings)
+void LuaToOsi(lua_State * L, int i, OsiArgumentValue & arg, ValueType osiType, bool allowNil, bool copyStrings)
 {
     arg.TypeId = osiType;
     auto type = lua_type(L, i);
@@ -385,10 +379,9 @@ void LuaToOsi(lua_State * L, int i, OsiArgumentValue & arg, ValueType osiType, b
 
     case ValueType::String:
     case ValueType::GuidString:
-        if (reuseStrings) {
-            arg.String = LuaToString(L, i, type, const_cast<char*>(arg.String));
-        } else {
-            arg.String = LuaToString(L, i, type, nullptr);
+        arg.String = LuaToString(L, i, type);
+        if (copyStrings) {
+            arg.String = _strdup(arg.String);
         }
         break;
 
