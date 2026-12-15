@@ -255,6 +255,23 @@ void OsiFunction::ConstructTuple(lua_State * L, TupleVec const & tuple) const
     }
 }
 
+// Texts of 1024 bytes or more that go into the story (databases, procs, events, queries) end the
+// game without a crash report. Tested in game (4.78): 1023 bytes are fine, 1024 end the game; long
+// texts in calls to the game (Call/Query) are fine. Raise a Lua error instead.
+static void CheckStoryTexts(lua_State* L, int numArgs, char const* name)
+{
+    constexpr size_t MaxStoryTextBytes = 1023;
+    for (int idx = 2; idx <= numArgs; idx++) {
+        if (lua_type(L, idx) != LUA_TSTRING) continue;
+        size_t len{ 0 };
+        lua_tolstring(L, idx, &len);
+        if (len > MaxStoryTextBytes) {
+            luaL_error(L, "Argument %d of '%s' is %d bytes long; Osiris can't store texts over %d bytes (it would close the game)",
+                idx - 1, name, (int)len, (int)MaxStoryTextBytes);
+        }
+    }
+}
+
 void OsiFunction::OsiCall(lua_State * L) const
 {
     auto funcArgs = function_->Signature->Params->Params.Size;
@@ -317,6 +334,8 @@ void OsiFunction::OsiInsert(lua_State * L, bool deleteTuple) const
     if (function_->Node.Id == 0) {
         luaL_error(L, "Function has no node");
     }
+
+    CheckStoryTexts(L, numArgs, function_->Signature->Name);
 
     auto state = ServerState::FromLua(L);
     OsiArgumentListPin<TypedValue> tvs(state->Osiris().GetTypedValuePool(), (uint32_t)funcArgs);
@@ -410,6 +429,7 @@ int OsiFunction::OsiUserQuery(lua_State * L) const
             function_->Signature->Name, inParams, numArgs - 1);
     }
 
+    CheckStoryTexts(L, numArgs, function_->Signature->Name);
     auto state = ServerState::FromLua(L);
 
     SmallTuple args;
