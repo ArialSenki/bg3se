@@ -151,7 +151,7 @@ void Pattern::Scan(uint8_t const * start, size_t length, std::function<ScanActio
     }
 
     auto p = start;
-    auto end = start + length - pattern_.size();
+    auto end = start + (length - pattern_.size()) + 1;
 
     // Check 16 addresses at once; the code of the game is scanned once for each mapping
     if (numPos > 0) {
