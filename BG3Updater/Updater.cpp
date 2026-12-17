@@ -2,14 +2,18 @@
 #include "Updater.h"
 #include "ExtenderAPI.h"
 #include <Shlwapi.h>
+#include <ShlObj.h>
 #include <detours.h>
 #include <unordered_set>
+#include "GraphicsStartup.inl"
 
 BEGIN_SE()
 
 std::unordered_set<void const*> gRegisteredTrampolines;
 
 WrappableFunction<ScriptExtenderUpdater::SDLInitTag, int(Uint32)>* WrappableFunction<ScriptExtenderUpdater::SDLInitTag, int(Uint32)>::gHook;
+
+WrappableFunction<ScriptExtenderUpdater::SDLPollTag, int(SDL_Event*)>* WrappableFunction<ScriptExtenderUpdater::SDLPollTag, int(SDL_Event*)>::gHook;
 
 std::wstring ScriptExtenderUpdater::GetLocalDllPath()
 {
@@ -143,14 +147,6 @@ void ScriptExtenderUpdater::InitConsole()
     SetConsoleTitleW(L"BG3 Script Extender Debug Console");
 }
 
-void ScriptExtenderUpdater::Initialize()
-{
-    UpdateExeDir();
-    LoadConfig();
-    LoadGameVersion();
-    HookSDL();
-}
-
 void ScriptExtenderUpdater::UpdateExeDir()
 {
     HMODULE hGameModule = GetExeHandle();
@@ -206,41 +202,151 @@ void ScriptExtenderUpdater::LoadGameVersion()
     }
 }
 
-void ScriptExtenderUpdater::HookSDL()
-{
-    DetourTransactionBegin();
-    DetourUpdateThread(GetCurrentThread());
-    SDLInitHook.Wrap(ResolveFunctionTrampoline(&SDL_Init));
-    DetourTransactionCommit();
-    SDLInitHook.SetPostHook(&ScriptExtenderUpdater::OnSDLInit, this);
+// Vulkan may normalize the refresh rate before the extender can update
+// the game's profile root. Only cover that startup interval and file.
+namespace {
+    std::wstring defaultGraphics, profileGraphics;
+    std::atomic<bool> redirectEnabled{ false };
+    auto openFile = &CreateFileW;
+
+    HANDLE WINAPI OpenGraphicsFile(LPCWSTR path, DWORD access, DWORD share,
+        LPSECURITY_ATTRIBUTES security, DWORD creation, DWORD flags, HANDLE templ)
+    {
+        if (path && redirectEnabled.load()) {
+            auto candidate = wcsncmp(path, L"\\\\?\\", 4) == 0 ? path + 4 : path;
+            size_t i = 0;
+            for (; i < defaultGraphics.size(); ++i) {
+                auto c = candidate[i];
+                if (!c || (c != defaultGraphics[i] && !(c == L'/' && defaultGraphics[i] == L'\\')
+                    && towlower(c) != towlower(defaultGraphics[i]))) break;
+            }
+            if (i == defaultGraphics.size() && !candidate[i]) {
+                path = profileGraphics.c_str();
+            }
+        }
+        return openFile(path, access, share, security, creation, flags, templ);
+    }
 }
 
-void ScriptExtenderUpdater::UnhookSDL()
+// DWrite is a static import of both game executables. Reject the load
+// before installing any other hooks if the profile cannot be isolated.
+static bool ProtectGraphicsProfile(std::wstring const& exeDir)
 {
-    DetourTransactionBegin();
-    DetourUpdateThread(GetCurrentThread());
-    SDLInitHook.Unwrap();
-    DetourTransactionCommit();
+    auto profile = GetGraphicsProfile(exeDir);
+    if (profile.empty() || _wcsicmp(profile.c_str(), L"Baldur's Gate 3") == 0) return true;
+
+    wchar_t local[MAX_PATH];
+    if (FAILED(SHGetFolderPathW(nullptr, CSIDL_LOCAL_APPDATA, nullptr, 0, local))) return false;
+    auto base = std::wstring(local) + L"\\Larian Studios\\";
+    auto dir = base + profile;
+    if (!CreateDirectoryW(dir.c_str(), nullptr) && GetLastError() != ERROR_ALREADY_EXISTS) return false;
+    auto attributes = GetFileAttributesW(dir.c_str());
+    if (attributes == INVALID_FILE_ATTRIBUTES || !(attributes & FILE_ATTRIBUTE_DIRECTORY)
+        || (attributes & FILE_ATTRIBUTE_REPARSE_POINT)) return false;
+
+    defaultGraphics = base + L"Baldur's Gate 3\\graphicSettings.lsx";
+    profileGraphics = dir + L"\\graphicSettings.lsx";
+    auto file = GetFileAttributesW(profileGraphics.c_str());
+    if (file == INVALID_FILE_ATTRIBUTES) {
+        if (GetLastError() != ERROR_FILE_NOT_FOUND) return false;
+    } else if (file & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT)) {
+        return false;
+    }
+
+    redirectEnabled.store(true);
+    if (StartupTransaction([] { return DetourAttach(&(PVOID&)openFile, OpenGraphicsFile) == NO_ERROR; })) return true;
+    redirectEnabled.store(false);
+    return false;
+}
+
+bool ScriptExtenderUpdater::Initialize()
+{
+    UpdateExeDir();
+    LoadConfig();
+    LoadGameVersion();
+    if (!ProtectGraphicsProfile(exeDir_)) {
+        InitLogFile();
+        SetError("CustomProfile graphics redirection failed. Startup cancelled to protect the default profile.");
+        return false;
+    }
+    HookSDL();
+    return true;
+}
+
+void ScriptExtenderUpdater::HookSDL()
+{
+    if (!AttachStartupHooks([&] {
+        SDLInitHook.Wrap(ResolveFunctionTrampoline(&SDL_Init));
+        SDLInitHook.SetPrePostHook(&ScriptExtenderUpdater::BeforeSDLInit, &ScriptExtenderUpdater::OnSDLInit, this);
+        // A loader installed after SDL_Init still sees the window event loop.
+        SDLPollHook.Wrap(ResolveFunctionTrampoline(&SDL_PollEvent));
+        SDLPollHook.SetPostHook(&ScriptExtenderUpdater::OnSDLPoll, this);
+    }, SDLInitHook, SDLPollHook)) {
+        OutputDebugStringA("BG3Updater: SDL hooks unavailable. Extender startup disabled.\n");
+        return;
+    }
+    if (SDL_WasInit(SDL_INIT_VIDEO)) graphicsStartup.Arm(false);
+}
+
+bool ScriptExtenderUpdater::UnhookSDL()
+{
+    return DetachStartupHooks(SDLInitHook, SDLPollHook);
+}
+
+DWORD WINAPI UpdaterThread(LPVOID param);
+
+void ScriptExtenderUpdater::BeforeSDLInit(Uint32)
+{
+    graphicsStartup.Arm(true);
 }
 
 void ScriptExtenderUpdater::OnSDLInit(Uint32, int)
 {
-    SignalGameStarted();
+    StartLoader();
+}
 
-    // Hold the game's main thread right after SDL_Init until the extender DLL is loaded,
-    // so the extender is always in place before the game goes on with its start-up.
+void ScriptExtenderUpdater::OnSDLPoll(SDL_Event*, int)
+{
+    if (SDL_WasInit(SDL_INIT_VIDEO) != 0) {
+        StartLoader();
+    }
+}
+
+void ScriptExtenderUpdater::StartLoader()
+{
+    // Both callbacks run after CRT startup. Remove our hooks before the
+    // extender installs its own SDL_PollEvent handler.
+    if (loaderStarted_.exchange(true)) return;
+    if (!graphicsStartup.Stop() || !UnhookSDL()) {
+        // Leave live hooks intact and retry on the next SDL event.
+        loaderStarted_.store(false);
+        return;
+    }
+
+    RequestClientSuspend(true);
+    auto thread = CreateThread(NULL, 0, &UpdaterThread, NULL, 0, NULL);
+    if (thread != NULL) {
+        CloseHandle(thread);
+    } else {
+        DEBUG("Failed to start loader thread; error code %d", GetLastError());
+        RequestClientSuspend(false);
+    }
+
+    // Keep the game thread here until the extender has finished initializing.
     while (needsClientSuspend_) {
         Sleep(10);
     }
-
-    UnhookSDL();
+    if (GetLoadedExtenderModule() && redirectEnabled.exchange(false)) {
+        // A failed detach leaves a pass-through hook.
+        StartupTransaction([] { return DetourDetach(&(PVOID&)openFile, OpenGraphicsFile) == NO_ERROR; });
+    }
+    graphicsStartup.Finish();
 }
 
 std::unique_ptr<ScriptExtenderUpdater> gUpdater;
 
 DWORD WINAPI UpdaterThread(LPVOID param)
 {
-    WaitForGameStarted();
     gUpdater->ReloadConfig();
     gUpdater->InitConsole();
     gUpdater->Run();
@@ -249,22 +355,11 @@ DWORD WINAPI UpdaterThread(LPVOID param)
     return 0;
 }
 
-void StartUpdaterThread()
+bool InitializeUpdater()
 {
-    InitGameStartedEvent();
     gGameHelpers = std::make_unique<GameHelpers>();
-
     gUpdater = std::make_unique<ScriptExtenderUpdater>();
-    gUpdater->Initialize();
-    gUpdater->RequestClientSuspend(true);
-    auto thread = CreateThread(NULL, 0, &UpdaterThread, NULL, 0, NULL);
-    if (thread != NULL) {
-        CloseHandle(thread);
-    } else {
-        // Nobody would release the game's main thread held in OnSDLInit
-        gUpdater->RequestClientSuspend(false);
-    }
+    return gUpdater->Initialize();
 }
-
 
 END_SE()

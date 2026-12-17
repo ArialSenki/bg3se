@@ -342,20 +342,6 @@
       <Target Type="Indirect" Offset="@ref3" Symbol="esv__GameStateMachine__Update" />
     </Mapping>
 
-    <Mapping Name="App::LoadGraphicSettings" Critical="true">
-      48 89 5c 24 10 // mov     [rsp+arg_8], rbx
-      57 // push    rdi
-      48 83 ec 60 // sub     rsp, 60h
-      48 8b 05 ?? ?? ?? ?? // mov     rax, cs:__security_cookie
-      48 33 c4 // xor     rax, rsp
-      48 89 44 24 58 // mov     [rsp+68h+var_10], rax
-      48 8b f9 // mov     rdi, rcx
-      ba 04 00 00 00 // mov     edx, 4
-      @str1 4c 8d 05 ?? ?? ?? ?? // lea     r8, aGraphicsetting_0; "graphicSettings.lsx"
-      <Condition Type="String" Offset="@str1" Value="graphicSettings.lsx" />
-      <Target Type="Absolute" Offset="0" Symbol="App__LoadGraphicSettings" />
-    </Mapping>
-
     <!-- Optional keyboard movement gate; the fall-through path overwrites EAX. -->
     <Mapping Name="ecl::CharacterTask_MoveController::KeyboardModeGate" AllowFail="true">
       80 3d ?? ?? ?? ?? 00 // cmp byte ptr [controllerMode], 0

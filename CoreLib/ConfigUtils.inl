@@ -2,6 +2,25 @@ BEGIN_SE()
 
 using namespace rapidjson;
 
+std::string ReadCustomProfile(Value& root)
+{
+    auto it = root.FindMember("CustomProfile");
+    if (it == root.MemberEnd()) return {};
+    if (it->value.IsString()) {
+        std::string name(it->value.GetString(), it->value.GetStringLength());
+        if (name.empty()) return {};
+        bool valid = name.find_first_of("\\/:*?\"<>|") == std::string::npos
+            && name.back() != '.' && name.back() != ' ';
+        for (unsigned char c : name) {
+            if (c < 32) valid = false;
+        }
+        if (valid && ToStdUTF8(FromStdUTF8(name)) == name) return name;
+    }
+
+    OutputDebugStringA("Invalid CustomProfile. Using the default profile.\n");
+    return {};
+}
+
 void ConfigGet(Value& node, char const* key, bool& value)
 {
     auto configVar = node.FindMember(key);

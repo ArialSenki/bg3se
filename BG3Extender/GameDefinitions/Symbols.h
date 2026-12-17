@@ -67,7 +67,6 @@ struct StaticSymbols : Noncopyable<StaticSymbols>
     ecl::GameCameraBehavior__CalculatePitchProc* ecl__GameCameraBehavior__CalculatePitch{ nullptr };
     ecl::CameraSystem__HandleInputProc* ecl__CameraSystem__HandleInput{ nullptr };
     ecl::CameraSystem__SetDefaultZoomProc* ecl__CameraSystem__SetDefaultZoom{ nullptr };
-    App__LoadGraphicSettingsProc* App__LoadGraphicSettings{ nullptr };
     input::InputManager** ls__gInputManager{ nullptr };
     uint8_t const* ecl__MoveController__KeyboardModeGate{ nullptr };
     uint8_t const* App__ReloadInputConfig{ nullptr };

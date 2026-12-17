@@ -104,6 +104,7 @@ public:
     glm::ivec2 GetViewportSize();
 
     void OnRenderBackendInitialized();
+    void OnViewportResized() { viewportResized_.store(true); }
     void Update();
 
 private:
@@ -113,6 +114,7 @@ private:
     float scale_{ 1.0f };
     float uiScaleMultiplier_{ 1.0f };
     float fontScaleMultiplier_{ 1.0f };
+    std::atomic<bool> viewportResized_{ false };
     float requestedScale_{ 1.0f };
     float requestedUiScaleMultiplier_{ 1.0f };
     float requestedFontScaleMultiplier_{ 1.0f };

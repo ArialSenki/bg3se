@@ -347,122 +347,110 @@ void RPGStats::SyncWithPrototypeManager(Object* object)
     }
 }
 
-std::optional<FixedString*> RPGStats::GetFixedString(int stringId)
+std::optional<FixedString> RPGStats::GetFixedString(int stringId)
 {
-    if (stringId > 0) {
-        return &FixedStrings[stringId];
-    } else {
-        return {};
-    }
+    std::lock_guard _(gStatStructureCache.GetValuePool().Lock);
+    if (stringId <= 0 || static_cast<uint32_t>(stringId) >= FixedStrings.size()) return {};
+    return FixedStrings[stringId];
 }
-
-// Server and client Lua threads share the stats and the value pool cache in single player.
-static std::mutex gPooledValueMutex;
 
 int RPGStats::CreatePooledFixedString(FixedString const& value)
 {
-    std::lock_guard lock(gPooledValueMutex);
-    auto cachedId = gStatStructureCache.GetValuePool().FixedStrings.try_get(value);
+    auto& pool = gStatStructureCache.GetValuePool();
+    std::lock_guard _(pool.Lock);
+    auto cachedId = pool.FixedStrings.try_get(value);
     if (cachedId) return *cachedId;
 
     auto id = (int)FixedStrings.size();
     FixedStrings.push_back(value);
-    // Remember it, so setting the same value again reuses this slot instead of growing the pool
-    gStatStructureCache.GetValuePool().FixedStrings.set(value, id);
+    pool.FixedStrings.set(value, id);
 
     return id;
 }
 
-std::optional<int64_t*> RPGStats::GetInt64(int attributeId)
+std::optional<int64_t> RPGStats::GetInt64(int attributeId)
 {
-    if (attributeId > 0) {
-        return Int64s[attributeId];
-    } else {
-        return {};
-    }
+    std::lock_guard _(gStatStructureCache.GetValuePool().Lock);
+    if (attributeId <= 0 || static_cast<uint32_t>(attributeId) >= Int64s.size() || !Int64s[attributeId]) return {};
+    return *Int64s[attributeId];
 }
 
 int RPGStats::CreatePooledInt64(int64_t value)
 {
-    std::lock_guard lock(gPooledValueMutex);
-    auto cachedId = gStatStructureCache.GetValuePool().Int64s.try_get(value);
+    auto& pool = gStatStructureCache.GetValuePool();
+    std::lock_guard _(pool.Lock);
+    auto cachedId = pool.Int64s.try_get(value);
     if (cachedId) return *cachedId;
 
     auto val = GameAlloc<int64_t>();
     *val = value;
     auto id = (int)Int64s.size();
     Int64s.push_back(val);
-    // Remember it, so setting the same value again reuses this slot instead of growing the pool
-    gStatStructureCache.GetValuePool().Int64s.set(value, id);
+    pool.Int64s.set(value, id);
 
     return id;
 }
 
-std::optional<float*> RPGStats::GetFloat(int attributeId)
+std::optional<float> RPGStats::GetFloat(int attributeId)
 {
-    if (attributeId > 0) {
-        return &Floats[attributeId];
-    } else {
-        return {};
-    }
+    std::lock_guard _(gStatStructureCache.GetValuePool().Lock);
+    if (attributeId <= 0 || static_cast<uint32_t>(attributeId) >= Floats.size()) return {};
+    return Floats[attributeId];
 }
 
 int RPGStats::CreatePooledFloat(float value)
 {
-    std::lock_guard lock(gPooledValueMutex);
-    auto cachedId = gStatStructureCache.GetValuePool().Floats.try_get(value);
+    auto& pool = gStatStructureCache.GetValuePool();
+    auto key = StatValuePools::FloatKey(value);
+    std::lock_guard _(pool.Lock);
+    auto cachedId = pool.Floats.try_get(key);
     if (cachedId) return *cachedId;
 
     auto id = (int)Floats.size();
     Floats.push_back(value);
-    // Remember it, so setting the same value again reuses this slot instead of growing the pool
-    gStatStructureCache.GetValuePool().Floats.set(value, id);
+    pool.Floats.set(key, id);
 
     return id;
 }
 
-std::optional<Guid*> RPGStats::GetGuid(int attributeId)
+std::optional<Guid> RPGStats::GetGuid(int attributeId)
 {
-    if (attributeId > 0) {
-        return &GUIDs[attributeId];
-    } else {
-        return {};
-    }
+    std::lock_guard _(gStatStructureCache.GetValuePool().Lock);
+    if (attributeId <= 0 || static_cast<uint32_t>(attributeId) >= GUIDs.size()) return {};
+    return GUIDs[attributeId];
 }
 
 int RPGStats::CreatePooledGuid(Guid value)
 {
-    std::lock_guard lock(gPooledValueMutex);
-    auto cachedId = gStatStructureCache.GetValuePool().Guids.try_get(value);
+    auto& pool = gStatStructureCache.GetValuePool();
+    std::lock_guard _(pool.Lock);
+    auto cachedId = pool.Guids.try_get(value);
     if (cachedId) return *cachedId;
 
     auto id = (int)GUIDs.size();
     GUIDs.push_back(value);
-    // Remember it, so setting the same value again reuses this slot instead of growing the pool
-    gStatStructureCache.GetValuePool().Guids.set(value, id);
+    pool.Guids.set(value, id);
 
     return id;
 }
 
-std::optional<TranslatedString*> RPGStats::GetTranslatedString(int attributeId)
+std::optional<TranslatedString> RPGStats::GetTranslatedString(int attributeId)
 {
-    if (attributeId > 0) {
-        return &TranslatedStrings[attributeId];
-    } else {
-        return {};
-    }
+    std::lock_guard _(gStatStructureCache.GetValuePool().Lock);
+    if (attributeId <= 0 || static_cast<uint32_t>(attributeId) >= TranslatedStrings.size()) return {};
+    return TranslatedStrings[attributeId];
 }
 
 int RPGStats::CreatePooledTranslatedString(TranslatedString const& value)
 {
-    std::lock_guard lock(gPooledValueMutex);
-    auto cachedId = gStatStructureCache.GetValuePool().TranslatedStrings.try_get(value);
+    auto& pool = gStatStructureCache.GetValuePool();
+    std::lock_guard _(pool.Lock);
+    auto cachedId = pool.TranslatedStrings.try_get(value);
     if (cachedId) return *cachedId;
 
     auto id = (int)TranslatedStrings.size();
     TranslatedStrings.push_back(value);
-    // Remember it, so setting the same value again reuses this slot instead of growing the pool
-    gStatStructureCache.GetValuePool().TranslatedStrings.set(value, id);
+    pool.TranslatedStrings.set(value, id);
 
     return id;
 }

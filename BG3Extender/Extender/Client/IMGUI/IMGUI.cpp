@@ -2410,6 +2410,10 @@ void IMGUIManager::Update()
     }
 
     OPTICK_EVENT("IMGUI Update");
+    if (viewportResized_.exchange(false)) {
+        OnViewportUpdated();
+    }
+
     if (scale_ != requestedScale_ 
         || uiScaleMultiplier_ != requestedUiScaleMultiplier_
         || fontScaleMultiplier_ != requestedFontScaleMultiplier_) {

@@ -1,5 +1,7 @@
 #pragma once
 
+#include <atomic>
+
 #include <Extender/Shared/ExtenderConfig.h>
 #include <GameDefinitions/Osiris.h>
 #include <GameDefinitions/GuidResources.h>
@@ -152,8 +154,6 @@ public:
     WrappableFunction<CoreLibInitTag, CoreLibInitProc> CoreLibInit;
     enum class AppUpdatePathsTag {};
     WrappableFunction<AppUpdatePathsTag, App__UpdatePathsProc> AppUpdatePaths;
-    enum class AppLoadGraphicSettingsTag {};
-    WrappableFunction<AppLoadGraphicSettingsTag, App__LoadGraphicSettingsProc> AppLoadGraphicSettings;
 
 private:
     esv::ScriptExtender server_;
@@ -176,7 +176,7 @@ private:
     std::atomic<uint32_t> nextGenerationId_{ 1 };
 
     ExtenderConfig config_;
-    bool postStartupDone_{ false };
+    std::atomic<bool> postStartupDone_{ false };
     bool updateHooksAdded_{ false };
 
     GameVersionInfo gameVersion_;
@@ -185,7 +185,7 @@ private:
     void WarnIfOffline();
     void OnCoreLibInit(void * self);
     void OnAppUpdatePaths(App* self);
-    void OnAppLoadGraphicSettings(App* self);
+    void ApplyCustomProfile();
     void HookStateMachineUpdates();
     void OnStatsLoad(stats::RPGStats__LoadProc* wrapped, stats::RPGStats* mgr, Array<STDString>* paths);
     void OnStatsLoadGuarded(stats::RPGStats__LoadProc* wrapped, stats::RPGStats* mgr, Array<STDString>* paths);

@@ -5,6 +5,7 @@
 #include <Extender/Client/IMGUI/TextureMirror.inl>
 #include <Extender/ScriptExtender.h>
 #include <CoreLib/Wrappers.h>
+#include <BG3Updater/GraphicsStartup.h>
 #include <vulkan/vulkan.h>
 #include <imgui.h>
 #include <backends/imgui_impl_vulkan.h>
@@ -73,6 +74,23 @@ public:
         CreateSwapchainKHRHook_.SetPostHook(&VulkanBackend::vkCreateSwapchainKHRHooked, this);
         DestroySwapchainKHRHook_.SetPreHook(&VulkanBackend::vkDestroySwapchainKHRHooked, this);
         QueuePresentKHRHook_.SetPreHook(&VulkanBackend::vkQueuePresentKHRHooked, this);
+
+        auto early = TakeGraphicsStartupState();
+        if (early.instance) {
+            DEBUG("Vulkan: adopting startup instance (device %d, swapchain %d)", early.device != nullptr, early.chain != nullptr);
+            BindInstance(static_cast<VkInstance>(early.instance));
+            if (early.device) {
+                BindDevice(static_cast<VkPhysicalDevice>(early.physical), static_cast<VkDevice>(early.device));
+                if (early.chain) {
+                    VkSwapchainCreateInfoKHR info{};
+                    info.imageExtent = { early.width, early.height };
+                    info.imageArrayLayers = early.layers;
+                    info.imageFormat = static_cast<VkFormat>(early.format);
+                    swapChain_ = static_cast<VkSwapchainKHR>(early.chain);
+                    collectSwapChainInfo(&info);
+                }
+            }
+        }
     }
 
     void DisableHooks() override
@@ -374,7 +392,12 @@ private:
 
         if (result != VK_SUCCESS) return;
 
-        instance_ = *pInstance;
+        BindInstance(*pInstance);
+    }
+
+    void BindInstance(VkInstance instance)
+    {
+        instance_ = instance;
 
         if (!CreateDeviceHook_.IsWrapped()) {
             IMGUI_DEBUG("Hooking CreateDevice()");
@@ -413,9 +436,14 @@ private:
 
         if (result != VK_SUCCESS) return;
 
+        BindDevice(physicalDevice, *pDevice);
+    }
+
+    void BindDevice(VkPhysicalDevice physicalDevice, VkDevice device)
+    {
         std::lock_guard _(globalResourceLock_);
         physicalDevice_ = physicalDevice;
-        device_ = *pDevice;
+        device_ = device;
         
         uint32_t numFamilies;
         vkGetPhysicalDeviceQueueFamilyProperties(physicalDevice_, &numFamilies, nullptr);
@@ -438,10 +466,10 @@ private:
 
         IMGUI_DEBUG("Detected graphics queue family %d, %p", queueFamily, queue);
 
-        auto createPipelineCache = (PFN_vkCreatePipelineCache*)vkGetDeviceProcAddr(*pDevice, "vkCreatePipelineCache");
-        auto createSwapchainKHR = (PFN_vkCreatePipelineCache*)vkGetDeviceProcAddr(*pDevice, "vkCreateSwapchainKHR");
-        auto destroySwapchainKHR = (PFN_vkCreatePipelineCache*)vkGetDeviceProcAddr(*pDevice, "vkDestroySwapchainKHR");
-        auto queuePresentKHR = (PFN_vkQueuePresentKHR*)vkGetDeviceProcAddr(*pDevice, "vkQueuePresentKHR");
+        auto createPipelineCache = (PFN_vkCreatePipelineCache*)vkGetDeviceProcAddr(device_, "vkCreatePipelineCache");
+        auto createSwapchainKHR = (PFN_vkCreatePipelineCache*)vkGetDeviceProcAddr(device_, "vkCreateSwapchainKHR");
+        auto destroySwapchainKHR = (PFN_vkCreatePipelineCache*)vkGetDeviceProcAddr(device_, "vkDestroySwapchainKHR");
+        auto queuePresentKHR = (PFN_vkQueuePresentKHR*)vkGetDeviceProcAddr(device_, "vkQueuePresentKHR");
 
         if (!CreatePipelineCacheHook_.IsWrapped()) {
             IMGUI_DEBUG("Hooking CreatePipelineCache()");

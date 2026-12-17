@@ -17,6 +17,7 @@ struct UpdaterConfig
 #endif
 };
 
+std::wstring GetGraphicsProfile(std::wstring const& exeDir);
 void LoadConfigFile(std::wstring const& configPath, UpdaterConfig& config);
 
 END_SE()

@@ -1,5 +1,7 @@
 #pragma once
 
+#include <atomic>
+
 #include "stdafx.h"
 #include "Config.h"
 #include <CoreLib/Wrappers.h>
@@ -43,12 +45,13 @@ public:
     void AddCompletionCallback(LoadCompletionCallbackProc* callback, void* userData);
     HMODULE GetLoadedExtenderModule();
 
-    void Initialize();
+    bool Initialize();
     void ReloadConfig();
     void InitConsole();
     void Run();
 
     enum class SDLInitTag {};
+    enum class SDLPollTag {};
 
 private:
     VersionNumber gameVersion_;
@@ -59,7 +62,8 @@ private:
     std::string errorMessage_;
     bool showError_{ false };
     bool criticalError_{ false };
-    volatile bool needsClientSuspend_{ false };
+    std::atomic<bool> loaderStarted_{ false };
+    std::atomic<bool> needsClientSuspend_{ false };
 
     std::mutex callbackLock_;
     HMODULE extenderModule_{ NULL };
@@ -67,19 +71,24 @@ private:
 
     WrappableFunction<SDLInitTag, int (Uint32)> SDLInitHook;
 
+    WrappableFunction<SDLPollTag, int (SDL_Event*)> SDLPollHook;
+
     void InitLogFile();
     void UpdateExeDir();
     void LoadConfig();
     void LoadGameVersion();
     void HookSDL();
-    void UnhookSDL();
+    bool UnhookSDL();
+    void BeforeSDLInit(Uint32);
     void OnSDLInit(Uint32, int);
+    void OnSDLPoll(SDL_Event*, int);
+    void StartLoader();
     void SetError(std::string const& message);
     bool LoadExtender();
     std::wstring GetLocalDllPath();
 };
 
-void StartUpdaterThread();
+bool InitializeUpdater();
 
 extern std::unique_ptr<ScriptExtenderUpdater> gUpdater;
 

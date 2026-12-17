@@ -61,6 +61,9 @@ void SDLManager::InitializeUI()
 {
     if (enableUI_) return;
 
+    // A late start may have missed SDL_CreateWindow.
+    if (!window_) window_ = SDL_GetKeyboardFocus();
+    if (!window_) window_ = SDL_GetMouseFocus();
     ImGui_ImplSDL2_InitForVulkan(window_);
     enableUI_ = true;
 }

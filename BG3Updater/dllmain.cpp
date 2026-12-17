@@ -19,8 +19,8 @@ BOOL APIENTRY DllMain(HMODULE hModule,
         DisableThreadLibraryCalls(hModule);
         gDWriteWrapper = std::make_unique<DWriteWrapper>();
 
-        if (ShouldLoad()) {
-            StartUpdaterThread();
+        if (ShouldLoad() && !InitializeUpdater()) {
+            return FALSE;
         }
         break;
 

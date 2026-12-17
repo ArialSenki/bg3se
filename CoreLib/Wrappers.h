@@ -68,6 +68,20 @@ namespace bg3se {
             }
         }
 
+        // Keep the trampoline callable until the detach transaction commits.
+        bool StageDetach()
+        {
+            return !IsWrapped() || DetourDetach((PVOID *)&TrampolineFunc, (PVOID)NewFunc) == NO_ERROR;
+        }
+
+        void ResetAfterDetach()
+        {
+            OriginalFunc = nullptr;
+            TrampolineFunc = nullptr;
+            NewFunc = nullptr;
+            FuncTrampoline = nullptr;
+        }
+
         void Unwrap()
         {
             if (IsWrapped()) {
@@ -180,6 +194,17 @@ namespace bg3se {
             this->wrapped_.Wrap(Function, &CallToTrampoline);
 
             gHook = this;
+        }
+
+        bool StageDetach()
+        {
+            return wrapped_.StageDetach();
+        }
+
+        void ResetAfterDetach()
+        {
+            wrapped_.ResetAfterDetach();
+            if (gHook == this) gHook = nullptr;
         }
 
         void Unwrap()

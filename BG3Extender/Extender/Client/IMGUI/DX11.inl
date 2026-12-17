@@ -5,6 +5,7 @@
 #include <Extender/Client/IMGUI/TextureMirror.inl>
 #include <Extender/ScriptExtender.h>
 #include <CoreLib/Wrappers.h>
+#include <BG3Updater/GraphicsStartup.h>
 #include <vulkan/vulkan.h>
 #include <imgui.h>
 #include <backends/imgui_impl_dx11.h>
@@ -107,6 +108,27 @@ public:
         DXGICreateSwapChainForHwndHook_.SetPostHook(&DX11Backend::DXGICreateSwapChainForHwndHooked, this);
         DXGISwapChainPresentHook_.SetPreHook(&DX11Backend::DXGISwapChainPresentHooked, this);
         DXGISwapChainResizeBuffersHook_.SetPostHook(&DX11Backend::DXGISwapChainResizeBuffersHooked, this);
+
+        auto early = TakeGraphicsStartupState();
+        if (early.dxgiFactory) {
+            auto factory = static_cast<IDXGIFactory2*>(early.dxgiFactory);
+            BindFactory(factory);
+            factory->Release();
+        }
+        if (early.dxgiChain) {
+            auto chain = static_cast<IDXGISwapChain1*>(early.dxgiChain);
+            DXGI_SWAP_CHAIN_DESC1 desc{};
+            ID3D11Device* device{};
+            if (SUCCEEDED(chain->GetDesc1(&desc)) && SUCCEEDED(chain->GetDevice(IID_PPV_ARGS(&device)))) {
+                DEBUG("DX11: adopting startup swapchain");
+                device_ = device;
+                device_->GetImmediateContext(&context_);
+                context_->Release();
+                device->Release();
+                BindSwapChain(chain, &desc, true);
+            }
+            chain->Release();
+        }
     }
 
     void DisableHooks() override
@@ -270,8 +292,12 @@ private:
 
         if (DXGICreateSwapChainForHwndHook_.IsWrapped()) return;
 
-        factory_ = (IDXGIFactory2*)*ppFactory;
-        auto createSwapChain = (*(void***)factory_)[15];
+        BindFactory((IDXGIFactory2*)*ppFactory);
+    }
+
+    void BindFactory(IDXGIFactory2* factory)
+    {
+        auto createSwapChain = (*(void***)factory)[15];
 
         IMGUI_DEBUG("Hooking DXGICreateSwapChainForHwnd");
         DetourTransactionBegin();
@@ -344,7 +370,12 @@ private:
             }
         }
 
-        auto newSwapChain = *ppSwapChain;
+        BindSwapChain(*ppSwapChain, pDesc, false);
+    }
+
+    void BindSwapChain(IDXGISwapChain1* newSwapChain, DXGI_SWAP_CHAIN_DESC1 const* pDesc, bool deferred)
+    {
+        initializeOnPresent_ = deferred;
 
         auto present = (*(void***)newSwapChain)[8];
         auto resizeBuffers = (*(void***)newSwapChain)[13];
@@ -394,7 +425,7 @@ private:
         width_ = pDesc->Width;
         height_ = pDesc->Height;
 
-        if (swapChain_ != nullptr && device_ != nullptr) {
+        if (!deferred && swapChain_ != nullptr && device_ != nullptr) {
             ui_.OnRenderBackendInitialized();
         }
     }
@@ -404,6 +435,10 @@ private:
         /* [in] */ UINT SyncInterval,
         /* [in] */ UINT Flags)
     {
+        if (initializeOnPresent_ && pSwapChain == swapChain_) {
+            initializeOnPresent_ = false;
+            ui_.OnRenderBackendInitialized();
+        }
         std::lock_guard _(globalResourceLock_);
         if (pSwapChain != swapChain_
             || !initialized_
@@ -433,8 +468,19 @@ private:
         if (pSwapChain != swapChain_) return;
 
         IMGUI_DEBUG("DXGISwapChainResizeBuffers -> (%d, %d)", Width, Height);
-        width_ = Width;
-        height_ = Height;
+        // A zero dimension lets DXGI choose the client area size.
+        if (!Width || !Height) {
+            DXGI_SWAP_CHAIN_DESC desc{};
+            if (FAILED(pSwapChain->GetDesc(&desc))) return;
+            Width = desc.BufferDesc.Width;
+            Height = desc.BufferDesc.Height;
+        }
+
+        if (Width && Height && (width_ != Width || height_ != Height)) {
+            width_ = Width;
+            height_ = Height;
+            ui_.OnViewportResized();
+        }
     }
 
 
@@ -447,7 +493,7 @@ private:
     IDXGIAdapter* adapter_{ nullptr };
     ID3D11DeviceContext* context_{ nullptr };
     ID3D11Device* device_{ nullptr };
-    IDXGIFactory1* factory_{ nullptr };
+    bool initializeOnPresent_{ false };
     IDXGISwapChain* swapChain_{ nullptr };
 
     bool initialized_{ false };
