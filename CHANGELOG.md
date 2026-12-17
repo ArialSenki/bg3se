@@ -1,6 +1,13 @@
 # Changelog
 
-Short list per release; the commits have the details.
+## 34-fork.3 beta (17 December 2026)
+
+- Mod menus can now open when the Extender loads late on DX11 or Vulkan. Fixed DX11 scaling after resizing the window.
+- Added optional `CustomProfile` support. If the loader cannot redirect graphics settings, it stops startup to protect the main profile.
+- Stat edits reuse stored values. Reads and writes share a lock so growing a pool cannot invalidate a value being read.
+- Fixed missed matches at the end of a scan, queued mouse input, and errors when loading mod settings or passing long strings to Osiris.
+
+This build adapts Norbyte's [stat pools](https://github.com/Norbyte/bg3se/commit/063c28136a61b12bf2f5571470fdfe3a9c9bedb5) and [startup changes](https://github.com/Norbyte/bg3se/commit/7c515d9f28343803c9cd582c024f0e9091723265).
 
 ## 34-fork.2 (13 December 2026)
 

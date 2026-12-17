@@ -4,7 +4,9 @@ By ArialSenki. A fork of [Norbyte's Baldur's Gate 3 Script Extender](https://git
 
 **All credit for the Script Extender goes to Norbyte.** This is not the official build: report problems with it in this repository's issues or on its Nexus page, not to Norbyte.
 
-The fork replaces the official build without changes for SE mods: the Ext.* Lua API, its events and its behaviour are kept.
+**34-fork.3 beta** runs offline and adds fixes for mod menus, profile settings and startup with mod managers. Tested in saved games with MO2 Revamped on DX11 and Vulkan.
+
+[Download on Nexus Mods](https://www.nexusmods.com/baldursgate3/mods/27294) · [GitHub releases](https://github.com/ArialSenki/bg3se/releases) · [Changes](https://github.com/ArialSenki/bg3se/blob/unofficial-fork/CHANGELOG.md)
 
 ## What is different
 
@@ -26,16 +28,13 @@ The fork replaces the official build without changes for SE mods: the Ext.* Lua 
 
 Fixed issues from the upstream tracker: 248, 339, 408, 482, 509, 522, 563, 570, 594, 597, 603, 607, 628, 635.
 
-[CHANGELOG.md](CHANGELOG.md) lists the changes of each release. Every change is a separate commit after `1fa0e10`. Commits taken from Norbyte's later work, and Mazzle's camera API, keep their original author.
-
 ## Download and install
 
-The release package is on Nexus Mods. If you don't need these fixes, use [Norbyte's official build](https://www.nexusmods.com/baldursgate3/mods/2172).
+1. Close the game and disable any other Script Extender installation.
+2. Extract both DLLs from the archive's `bin` folder into `Baldurs Gate 3\bin`. With MO2 Revamped, install the archive as a Root/bin mod.
+3. When updating, replace both DLLs together. Keep your existing JSON settings.
 
-1. Remove or disable the official Script Extender.
-2. Copy `DWrite.dll` and `BG3ScriptExtender.dll` into `Baldurs Gate 3\bin`. With MO2, install the archive as a Root/bin mod.
-
-This build was tested with game version 4.78.54.485 (Patch 8).
+For the official version, use [Norbyte's build](https://www.nexusmods.com/baldursgate3/mods/2172).
 
 ## Configuration
 
@@ -43,6 +42,7 @@ Settings are read from `ScriptExtenderSettings.json` next to the game exe.
 
 | Variable | Type | Default | Description |
 |--|--|--|--|
+| CustomProfile | String | empty | Optional folder name under `%LOCALAPPDATA%\Larian Studios`, for example `MyCampaign`. Leave it unset to use the default profile. |
 | CreateConsole | Boolean | false | Opens the extender console window. |
 | ConsoleQuickEdit | Boolean | false | Lets you select and copy console text by clicking and dragging (QuickEdit). The game freezes while text is selected; press Esc or Enter to continue. |
 | VerboseLog | Boolean | false | Writes the extender's internal trace (script paths, Lua resets, network handshake) to the log. |
@@ -54,6 +54,8 @@ Settings are read from `ScriptExtenderSettings.json` next to the game exe.
 | SendCrashReports | Boolean | true | After an extender crash, writes `LastCrash.dmp` and `LastCrash.txt` to `%LOCALAPPDATA%\BG3ScriptExtender`. Nothing is uploaded. |
 | DeveloperMode | Boolean | false | Enables debug functionality for mod development, and the verbose log. |
 | EnableAchievements | Boolean | true | Re-enables achievements for modded games. |
+
+Use a single folder name for `CustomProfile`. Invalid names fall back to the default profile. If the loader cannot redirect graphics settings for a valid custom profile, startup stops to protect your main settings. Check `%LOCALAPPDATA%\BG3ScriptExtender\Updater.log` and use a regular folder without junctions or symbolic links.
 
 The loader reads `ScriptExtenderUpdaterConfig.json` for two values only:
 - `Debug`, which opens the loader console;
