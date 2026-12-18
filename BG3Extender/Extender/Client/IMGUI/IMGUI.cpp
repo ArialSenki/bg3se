@@ -46,7 +46,8 @@ ImageReference::ImageReference(ImageReference&& o)
     TextureResource(std::move(o.TextureResource)),
     Icon(std::move(o.Icon)),
     TextureHandle(o.TextureHandle),
-    TextureId(o.TextureId)
+    TextureId(o.TextureId),
+    TextureGeneration(o.TextureGeneration)
 {
     o.TextureHandle = 0;
     o.TextureId = 0;
