@@ -1,6 +1,12 @@
 # Changelog
 
-## 34-fork.4-rc1 (18 December 2026)
+## 34-fork.4
+
+- Keep the cached texture generation when moving images in ImGui.
+- Exclude the dump writer from local minidumps while retaining the module list and faulting thread.
+- End a fatal crash safely if the reporter itself fails or normal process termination returns.
+
+### Included from 34-fork.4-rc1 (18 December 2026)
 
 - Keep the original PointToScreen function for Lua calls when a native mod replaces its mapping. This fixes a freeze seen with Chains Be Gone 1.1.0.
 - Allow compatible Noesis properties to accept collections. Release temporary references after assignment.

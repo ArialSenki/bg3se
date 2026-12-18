@@ -1,12 +1,12 @@
 # BG3 Script Extender - Unofficial Fork
 
-**BG3 Script Extender 34-fork.4-rc1** · [Download ZIP](https://github.com/ArialSenki/bg3se/releases/download/34-fork.4-rc1/BG3SE-Unofficial-Fork-34-fork.4-rc1.zip) · [Source](https://github.com/ArialSenki/bg3se/tree/34-fork.4-rc1) · [Release notes](https://github.com/ArialSenki/bg3se/releases/tag/34-fork.4-rc1) · [Nexus Mods](https://www.nexusmods.com/baldursgate3/mods/27294?tab=files)
+**BG3 Script Extender 34-fork.4** · [GitHub releases](https://github.com/ArialSenki/bg3se/releases) · [Nexus Mods](https://www.nexusmods.com/baldursgate3/mods/27294?tab=files)
 
 By ArialSenki. A fork of [Norbyte's Baldur's Gate 3 Script Extender](https://github.com/Norbyte/bg3se), based on SE v34 (upstream main, commit `2aee1edc`).
 
 **All credit for the Script Extender goes to Norbyte.** This is not the official build: report problems with it in this repository's issues or on its Nexus page, not to Norbyte.
 
-**34-fork.4-rc1** fixes a freeze with Chains Be Gone and improves collection handling, drag and drop, and local crash reports. This is a release candidate. [Full changelog](CHANGELOG.md).
+**34-fork.4** fixes a freeze with Chains Be Gone and improves collection handling, drag and drop, and local crash reports. [Full changelog](CHANGELOG.md).
 
 ## What is different
 
