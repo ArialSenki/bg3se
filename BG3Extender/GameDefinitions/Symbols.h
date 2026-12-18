@@ -284,6 +284,9 @@ struct StaticSymbols : Noncopyable<StaticSymbols>
 
 extern StaticSymbols* gStaticSymbols;
 
+// Keep the game ABI for PointToScreen even when a legacy adapter replaces the mapping.
+inline void* gGamePointToScreen{ nullptr };
+
 void InitStaticSymbols();
 
 inline StaticSymbols& GetStaticSymbols()

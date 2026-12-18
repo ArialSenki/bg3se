@@ -204,11 +204,15 @@ struct StoredValueHolder
 
     inline StoredValueHolder(BaseObject* val) : Value(val), IsIntegral(true), IsOwned(false) {}
 
+    // A TypePtr setter retains its own reference. Release our temporary after the call.
+    explicit StoredValueHolder(Ptr<BaseComponent> ptr)
+        : Value(ptr.GetPtr()), KeepAlive(std::move(ptr)) {}
+
     StoredValueHolder(StoredValueHolder const&) = delete;
     StoredValueHolder & operator = (StoredValueHolder const&) = delete;
 
     inline StoredValueHolder(StoredValueHolder && o) noexcept
-        : Value(o.Value), IsIntegral(o.IsIntegral), IsOwned(o.IsOwned)
+        : Value(o.Value), IsIntegral(o.IsIntegral), IsOwned(o.IsOwned), KeepAlive(std::move(o.KeepAlive))
     {
         o.IsOwned = false;
     }
@@ -223,6 +227,7 @@ struct StoredValueHolder
             Value = o.Value;
             IsIntegral = o.IsIntegral;
             IsOwned = o.IsOwned;
+            KeepAlive = std::move(o.KeepAlive);
             o.IsOwned = false;
         }
 
@@ -239,6 +244,7 @@ struct StoredValueHolder
     void* Value{ nullptr };
     bool IsIntegral{ true };
     bool IsOwned{ false };
+    Ptr<BaseComponent> KeepAlive;
 };
 
 struct StoredValueHelpers

@@ -571,14 +571,28 @@ public:
         MakeImpl(L, object, lifetime, GetImplementation<DynamicNoesisArrayProxyImpl<Noesis::Vector<T, N>, T, 7>>());
     }
 
+    using NoesisCollection = DynamicNoesisCollectionProxyImpl<Noesis::BaseCollection, Noesis::BaseComponent*, 8>;
+
+    static Noesis::BaseCollection* TryGetNoesisCollection(lua_State* L, int index)
+    {
+        CppObjectMetadata meta;
+        if (!lua_try_get_lightcppobject(L, index, MetaTag, meta)
+            || meta.PropertyMapTag != GetImplementation<NoesisCollection>()->GetRegistryIndex()) {
+            return nullptr;
+        }
+
+        // Get also validates the lifetime before returning the collection.
+        return Get<NoesisCollection>(L, index);
+    }
+
     inline static void Make(lua_State* L, Noesis::BaseCollection* object, LifetimeHandle lifetime)
     {
-        MakeImpl(L, object, lifetime, GetImplementation<DynamicNoesisCollectionProxyImpl<Noesis::BaseCollection, Noesis::BaseComponent*, 8>>());
+        MakeImpl(L, object, lifetime, GetImplementation<NoesisCollection>());
     }
 
     inline static void Make(lua_State* L, Noesis::BaseCollection const* object, LifetimeHandle lifetime)
     {
-        MakeImpl(L, object, lifetime, GetImplementation<DynamicNoesisCollectionProxyImpl<Noesis::BaseCollection, Noesis::BaseComponent*, 8>>());
+        MakeImpl(L, object, lifetime, GetImplementation<NoesisCollection>());
     }
 
     template <class TWord, unsigned Words>

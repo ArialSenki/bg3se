@@ -105,6 +105,7 @@ void ScriptExtender::Initialize()
         ERR("ScriptExtender::Initialize: Could not load libraries; skipping scripting extension initialization.");
     }
 
+    gGamePointToScreen = GetStaticSymbols().Noesis__Visual__PointToScreen;
     if (!Libraries.CriticalInitializationFailed()) {
         imgui_.EnableHooks();
         updaterApi_.MarkReadyToDisplayErrors();

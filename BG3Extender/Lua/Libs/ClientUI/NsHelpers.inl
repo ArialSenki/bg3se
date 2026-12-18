@@ -679,6 +679,15 @@ std::optional<StoredValueHolder> StoredValueHelpers::GetValue(lua_State* L, Type
             return static_cast<BaseObject*>(ptr);
         }
 
+        if (auto collection = lua::ArrayProxyMetatable::TryGetNoesisCollection(L, value.Index)) {
+            if (!TypeHelpers::IsDescendantOf(collection->GetClassType(), static_cast<TypeClass const*>(type))) {
+                ERR("Cannot assign collection to property of type '%s'", type->GetName());
+                return {};
+            }
+
+            return static_cast<BaseObject*>(collection);
+        }
+
         return lua::get<BaseObject*>(L, value.Index);
 
     } else {
@@ -690,16 +699,13 @@ std::optional<StoredValueHolder> StoredValueHelpers::GetValue(lua_State* L, Type
             // A plain value goes into a box when the property takes one (e.g. widget.Tag = "Text")
             auto boxed = BoxPlainLuaValue(L, value.Index);
             if (boxed && TypeHelpers::IsDescendantOf(boxed->GetClassType(), static_cast<TypeClass const*>(contentType))) {
-                // Simulate 'returning' a Ptr<BaseComponent>; the local Ptr drops its own reference
-                boxed->AddReference();
-                return static_cast<BaseComponent*>(boxed.GetPtr());
+                return StoredValueHolder(Ptr<BaseComponent>(boxed.GetPtr()));
             }
 
-            auto obj = lua::get<BaseComponent*>(L, value.Index);
+            BaseComponent* obj = lua::ArrayProxyMetatable::TryGetNoesisCollection(L, value.Index);
+            if (!obj) obj = lua::get<BaseComponent*>(L, value.Index);
             if (TypeHelpers::IsDescendantOf(obj->GetClassType(), static_cast<TypeClass const*>(contentType))) {
-                // Simulate 'returning' a Ptr<BaseComponent>
-                obj->AddReference();
-                return obj;
+                return StoredValueHolder(Ptr<BaseComponent>(obj));
             } else {
                 ERR("Expected object of type '%s', got '%s'", type->GetName(), obj->GetClassType()->GetName());
                 return {};
@@ -799,7 +805,7 @@ Point VisualHelpers::PointFromScreen(lua_State* L, Visual const* o, Point const&
 Point VisualHelpers::PointToScreen(lua_State* L, Visual const* o, Point const& point)
 {
     auto address = RequireNoesisMapping(L,
-        GetStaticSymbols().Noesis__Visual__PointToScreen,
+        bg3se::gGamePointToScreen ? bg3se::gGamePointToScreen : GetStaticSymbols().Noesis__Visual__PointToScreen,
         "Noesis::Visual::PointToScreen");
     return InvokeVisualPointConversion(o, point, address);
 }
