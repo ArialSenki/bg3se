@@ -1,5 +1,12 @@
 # Changelog
 
+## 34-fork.4-rc1 (18 December 2026)
+
+- Keep the original PointToScreen function for Lua calls when a native mod replaces its mapping. This fixes a freeze seen with Chains Be Gone 1.1.0.
+- Allow compatible Noesis properties to accept collections. Release temporary references after assignment.
+- Keep clicks, tooltips and drag targets on ImGui headers, trees and tabs separate from their children. Includes [AtilioA's event handling changes](https://github.com/Norbyte/bg3se/pull/657).
+- Keep simultaneous crashes from overwriting the first report. A stalled reporter now has two minutes to finish, with up to ten extra minutes for an open crash dialog. An interrupted dump may be incomplete.
+
 ## 34-fork.3 beta (17 December 2026)
 
 - Mod menus can now open when the Extender loads late on DX11 or Vulkan. Fixed DX11 scaling after resizing the window.

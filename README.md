@@ -4,7 +4,7 @@ By ArialSenki. A fork of [Norbyte's Baldur's Gate 3 Script Extender](https://git
 
 **All credit for the Script Extender goes to Norbyte.** This is not the official build: report problems with it in this repository's issues or on its Nexus page, not to Norbyte.
 
-**34-fork.3 beta** runs offline and adds fixes for mod menus, profile settings and startup with mod managers. Tested in saved games with MO2 Revamped on DX11 and Vulkan.
+**34-fork.4-rc1** fixes a freeze with Chains Be Gone and improves collection handling, drag and drop, and local crash reports. This is a release candidate. Check the version on the download page before installing.
 
 [Download on Nexus Mods](https://www.nexusmods.com/baldursgate3/mods/27294) · [GitHub releases](https://github.com/ArialSenki/bg3se/releases) · [Changes](https://github.com/ArialSenki/bg3se/blob/unofficial-fork/CHANGELOG.md)
 
@@ -54,6 +54,8 @@ Settings are read from `ScriptExtenderSettings.json` next to the game exe.
 | SendCrashReports | Boolean | true | After an extender crash, writes `LastCrash.dmp` and `LastCrash.txt` to `%LOCALAPPDATA%\BG3ScriptExtender`. Nothing is uploaded. |
 | DeveloperMode | Boolean | false | Enables debug functionality for mod development, and the verbose log. |
 | EnableAchievements | Boolean | true | Re-enables achievements for modded games. |
+
+CustomProfile does not isolate all game files or Steam Cloud saves. Back up your game profile before switching profiles.
 
 Use a single folder name for `CustomProfile`. Invalid names fall back to the default profile. If the loader cannot redirect graphics settings for a valid custom profile, startup stops to protect your main settings. Check `%LOCALAPPDATA%\BG3ScriptExtender\Updater.log` and use a regular folder without junctions or symbolic links.
 
