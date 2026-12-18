@@ -630,6 +630,14 @@ public:
         MessageBoxW(NULL, msg.c_str(), L"Script Extender crash", MB_OK | MB_ICONERROR | MB_SYSTEMMODAL | MB_SETFOREGROUND | MB_TOPMOST);
     }
 
+    [[noreturn]] static void EndCrashedProcess()
+    {
+        // ExitProcess can deadlock in DLL detach while a faulting thread holds locks.
+        TerminateProcess(GetCurrentProcess(), 1);
+        // Never unwind the faulting stack while the reporter may still reference it.
+        __fastfail(FAST_FAIL_FATAL_APP_EXIT);
+    }
+
     static DWORD WINAPI CrashReporterThread(LPVOID userData)
     {
         ReporterThreadId = GetCurrentThreadId();
@@ -645,10 +653,7 @@ public:
         auto reportPath = CreateReportFile(dumpPath, dumpWritten);
         ShowCrashMessage(dumpPath, dumpWritten, reportPath);
 
-        // Not ExitProcess: DLL detach would run shutdown code with locks still held by the
-        // faulting thread and could hang the game after the box is closed.
-        TerminateProcess(GetCurrentProcess(), 1);
-        return 0;
+        EndCrashedProcess();
     }
 
     // Set by the first crash before its snapshot is taken, so a second crash on another thread
@@ -664,8 +669,7 @@ public:
             }
 
             if (tid == ReporterThreadId.load()) {
-                TerminateProcess(GetCurrentProcess(), 1);
-                return true;
+                EndCrashedProcess();
             }
 
             if (tid == owner) {
@@ -699,9 +703,7 @@ public:
         }
 
         // Thread creation failed or the reporter exited without ending the process.
-        TerminateProcess(GetCurrentProcess(), 1);
-        // Keep the exception record alive even if termination fails.
-        __fastfail(FAST_FAIL_FATAL_APP_EXIT);
+        EndCrashedProcess();
     }
 
     static bool ShouldReportCrashes()
