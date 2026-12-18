@@ -593,6 +593,13 @@ public:
         return reportPath;
     }
 
+    static inline std::atomic<DWORD> ReportOwner{ 0 };
+    static inline std::atomic<DWORD> ReporterThreadId{ 0 };
+
+    static inline std::atomic<bool> ShowingCrashDialog{ false };
+    static constexpr DWORD ReportTimeoutMs = 120000;
+    static constexpr DWORD DialogGraceMs = 600000;
+
     static void ShowCrashMessage(std::wstring const& dumpPath, bool dumpWritten, std::wstring const& reportPath)
     {
         std::wstring msg = L"Baldur's Gate 3 crashed in the Script Extender (Unofficial Fork).\r\n"
@@ -619,11 +626,13 @@ public:
             return TRUE;
         }, 0);
 
+        ShowingCrashDialog.store(true);
         MessageBoxW(NULL, msg.c_str(), L"Script Extender crash", MB_OK | MB_ICONERROR | MB_SYSTEMMODAL | MB_SETFOREGROUND | MB_TOPMOST);
     }
 
     static DWORD WINAPI CrashReporterThread(LPVOID userData)
     {
+        ReporterThreadId = GetCurrentThreadId();
         auto params = (CrashReporterThreadParams *)userData;
         gCoreLibPlatformInterface.GlobalConsole->FlushRepeats();
         auto dumpPath = MiniDumpPath.empty() ? MakeMiniDumpPath() : MiniDumpPath;
@@ -637,31 +646,36 @@ public:
         ShowCrashMessage(dumpPath, dumpWritten, reportPath);
 
         // Not ExitProcess: DLL detach would run shutdown code with locks still held by the
-        // crashed (suspended) thread and could hang the game after the box is closed.
+        // faulting thread and could hang the game after the box is closed.
         TerminateProcess(GetCurrentProcess(), 1);
         return 0;
     }
 
     // Set by the first crash before its snapshot is taken, so a second crash on another thread
     // can't overwrite the first one's backtrace and Lua thread while the report is written.
-    static inline std::atomic<bool> Reporting{ false };
-    static inline std::atomic<DWORD> ReporterThreadId{ 0 };
-
     // Returns true when this thread must not go on with its own report.
     static bool EnterReport()
     {
-        if (!Reporting.exchange(true)) {
-            return false;
-        }
+        auto const tid = GetCurrentThreadId();
+        for (;;) {
+            DWORD owner{ 0 };
+            if (ReportOwner.compare_exchange_strong(owner, tid)) {
+                return false;
+            }
 
-        // The reporter itself faulted (often a corrupted heap): nobody else would end the
-        // process, and the crashed thread is suspended, so end it here instead of hanging.
-        if (GetCurrentThreadId() == ReporterThreadId.load()) {
-            TerminateProcess(GetCurrentProcess(), 1);
-        }
+            if (tid == ReporterThreadId.load()) {
+                TerminateProcess(GetCurrentProcess(), 1);
+                return true;
+            }
 
-        SuspendThread(GetCurrentThread());
-        return true;
+            if (tid == owner) {
+                return true;
+            }
+
+            // The first filter may decline the exception and release the snapshot.
+            // Avoid locks or allocations in the exception handler.
+            Sleep(1);
+        }
     }
 
     static void LaunchCrashReporterThread(_EXCEPTION_POINTERS * exceptionInfo)
@@ -670,20 +684,24 @@ public:
         params.ExceptionInfo = exceptionInfo;
         params.ThreadId = GetCurrentThreadId();
 
-        // Write the dump in a separate thread to ensure that
+        // Run crash reporter in a separate thread to ensure that
         // we succeed if the stack is corrupted
-        DWORD reporterId{ 0 };
-        auto reporter = CreateThread(NULL, 0, &CrashReporterThread, &params, CREATE_SUSPENDED, &reporterId);
-        if (reporter == NULL) {
-            TerminateProcess(GetCurrentProcess(), 1);
+        auto reporter = CreateThread(NULL, 0, &CrashReporterThread, &params, 0, nullptr);
+        if (reporter != NULL) {
+            // Keep params and the exception record alive until the reporter exits.
+            // Never unwind the exception stack while the reporter can still use it.
+            // A completed report may be waiting for the user to dismiss its dialog.
+            if (WaitForSingleObject(reporter, ReportTimeoutMs) == WAIT_TIMEOUT
+                && ShowingCrashDialog.load()) {
+                WaitForSingleObject(reporter, DialogGraceMs);
+            }
+            CloseHandle(reporter);
         }
-        ReporterThreadId = reporterId;
-        ResumeThread(reporter);
-        CloseHandle(reporter);
-#if defined(DEBUG_CRASH_REPORTER)
-        MessageBoxW(NULL, L"OnUnhandledException: Launched crash reporter thread", L"", MB_OK | MB_APPLMODAL);
-#endif
-        SuspendThread(GetCurrentThread());
+
+        // Thread creation failed or the reporter exited without ending the process.
+        TerminateProcess(GetCurrentProcess(), 1);
+        // Keep the exception record alive even if termination fails.
+        __fastfail(FAST_FAIL_FATAL_APP_EXIT);
     }
 
     static bool ShouldReportCrashes()
@@ -704,13 +722,13 @@ public:
 #if defined(DEBUG_CRASH_REPORTER)
             MessageBoxW(NULL, L"OnUnhandledException: Nothing to report - PrevExceptionFilter", L"", MB_OK | MB_APPLMODAL);
 #endif
-            Reporting = false;
+            ReportOwner = 0;
             return PrevExceptionFilter(exceptionInfo);
         } else {
 #if defined(DEBUG_CRASH_REPORTER)
             MessageBoxW(NULL, L"OnUnhandledException: Nothing to report", L"", MB_OK | MB_APPLMODAL);
 #endif
-            Reporting = false;
+            ReportOwner = 0;
             return EXCEPTION_CONTINUE_SEARCH;
         }
     }
@@ -727,7 +745,7 @@ public:
 #if defined(DEBUG_CRASH_REPORTER)
             MessageBoxW(NULL, L"OnTerminate: Nothing to report", L"", MB_OK | MB_APPLMODAL);
 #endif
-            Reporting = false;
+            ReportOwner = 0;
             if (PrevTerminateHandler) {
                 PrevTerminateHandler();
             }
