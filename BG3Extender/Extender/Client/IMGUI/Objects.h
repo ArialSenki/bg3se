@@ -233,6 +233,9 @@ public:
     lua::LuaDelegate<void(lua::ImguiHandle, lua::ImguiHandle)> OnDragDrop;
 
 protected:
+    // Containers that submit a header can capture its item state before their children.
+    virtual bool CapturesItemStateEarly() const { return false; }
+    void CaptureItemState();
     void HandleDragDrop(DrawingContext& context);
     void FireEvents();
     void DrawTooltip(DrawingContext& context);
@@ -467,6 +470,8 @@ public:
     lua::LuaDelegate<void(lua::ImguiHandle)> OnCollapse;
 
 private:
+    bool CapturesItemStateEarly() const override { return true; }
+
     struct SetOpenRequest
     {
         bool Open;
@@ -505,6 +510,8 @@ public:
     GuiTabItemFlags Flags{ 0 };
 
 private:
+    bool CapturesItemStateEarly() const override { return true; }
+
     bool rendering_{ false };
 };
 
@@ -524,6 +531,8 @@ public:
     lua::LuaDelegate<void(lua::ImguiHandle)> OnCollapse;
 
 private:
+    bool CapturesItemStateEarly() const override { return true; }
+
     struct SetOpenRequest
     {
         bool Open;
