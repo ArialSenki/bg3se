@@ -1,16 +1,12 @@
-# BG3 Script Extender - Unofficial Fork
+# BG3 Script Extender · Unofficial fork
 
-[Install](#download-and-install) · [Settings](#configuration) · [Changes](CHANGELOG.md) · [Report a problem with this fork](https://github.com/ArialSenki/bg3se/issues) · [Release history / Historial](HISTORY.md)
+**[Download 34-fork.4](https://github.com/ArialSenki/bg3se/releases/download/34-fork.4/BG3SE-Unofficial-Fork-34-fork.4.zip)** · [Install](#download-and-install) · [Español](README.es.md) · [Version history](HISTORY.md) · [Get help](#troubleshooting-this-fork)
 
-**Versión no oficial basada en el trabajo de [Norbyte](https://github.com/Norbyte/bg3se).** Cierra el juego y desactiva cualquier otra instalación del extensor. Copia las dos DLL del directorio `bin` del ZIP a `Baldurs Gate 3\bin`. Al actualizar, sustituye ambas juntas y conserva tus ajustes JSON.
+I maintain this unofficial fork of [Norbyte’s Script Extender](https://github.com/Norbyte/bg3se) for Baldur’s Gate 3. It uses a local loader, works with mod managers and keeps crash reports on your PC. **All credit for the original Script Extender goes to Norbyte.** This fork is based on SE v34 at [`2aee1edc`](https://github.com/Norbyte/bg3se/commit/2aee1edcb5741b63b948a39f5f14e3f64d07b084).
 
-**BG3 Script Extender 34-fork.4** · [GitHub releases](https://github.com/ArialSenki/bg3se/releases) · [Nexus Mods](https://www.nexusmods.com/baldursgate3/mods/27294?tab=files)
+[34-fork.4](https://github.com/ArialSenki/bg3se/releases/tag/34-fork.4) supersedes RC1. It fixes a freeze with Chains Be Gone and improves collection handling, drag and drop, texture caching and local crash reports. [Full changelog](CHANGELOG.md)
 
-By ArialSenki. A fork of [Norbyte's Baldur's Gate 3 Script Extender](https://github.com/Norbyte/bg3se), based on SE v34 (upstream main, commit `2aee1edc`).
-
-**All credit for the Script Extender goes to Norbyte.** This is not the official build: report problems with it in this repository's issues or on its Nexus page, not to Norbyte.
-
-**34-fork.4** fixes a freeze with Chains Be Gone and improves collection handling, drag and drop, and local crash reports. [Full changelog](CHANGELOG.md).
+> **Windows says 34-fork.2?** The DLLs in three published archives share that label. [Check both files](VERSIONS.md) before you replace anything.
 
 ## What is different
 
@@ -22,27 +18,30 @@ By ArialSenki. A fork of [Norbyte's Baldur's Gate 3 Script Extender](https://git
   - Repeated lines are counted instead of printed again.
   - The log is written to `%LOCALAPPDATA%\BG3ScriptExtender\Extender.log`, and the previous start is kept.
 - **Crash reports stay on the PC.** A crash writes a minidump and a text report locally. Nothing is uploaded.
-- **Crash and bug fixes:**
+- **Other fixes**
   - ImGui (mod menus such as MCM): Vulkan and DX11 crashes, frame generation, blocked input, the cursor over the controller UI, and CJK fonts.
   - Lua and Osiris: crashes turned into script errors, plus thread safety.
   - Noesis and networking fixes.
   - Timers, events, stats, JSON and mod variables: crashes, freezes and lost data.
 - **Native camera API for native mods.** Includes the client camera and keyboard movement API written by Mazzle for the official SE ([upstream PR 633](https://github.com/Norbyte/bg3se/pull/633), credited to Mazzle as its author), so Camera Unleashed works without its UnleashER DLL: remove `Mazzle_Camera_Unleasher.dll` from `bin\NativeMods` when you use the fork (keep it with the official build). The loader also exports `SEUpdaterNotifyWhenLoaded` and `SEUpdaterGetModule` for native mods, as upstream's does.
-- **Leaner.** The update server, package cache and Osiris/Lua debugger servers are removed. Use the official build for debugging.
+- **For developers.** The update server, package cache and Osiris/Lua debugger servers are removed. Use the official build for debugging.
 
-Fixed issues from the upstream tracker: 248, 339, 408, 482, 509, 522, 563, 570, 594, 597, 603, 607, 628, 635.
+Related upstream reports addressed by the fork include 248, 339, 408, 482, 509, 522, 563, 570, 594, 597, 603, 607, 628, 635.
 
 ## Download and install
 
-1. Close the game and disable any other Script Extender installation.
-2. Extract both DLLs from the archive's `bin` folder into `Baldurs Gate 3\bin`. With MO2 Revamped, install the archive as a Root/bin mod.
-3. When updating, replace both DLLs together. Keep your existing JSON settings.
+1. Close the game. Back up your game profile, saves, JSON settings and any existing loader. Disable any other Script Extender installation.
+2. Get the [34-fork.4 ZIP](https://github.com/ArialSenki/bg3se/releases/tag/34-fork.4) or the matching [Nexus Mods file](https://www.nexusmods.com/baldursgate3/mods/27294?tab=files). Pick the mod archive under **Assets**. GitHub’s source archives are for building.
+3. For manual installation, copy `bin\DWrite.dll` and `bin\BG3ScriptExtender.dll` into `Baldurs Gate 3\bin`. With MO2 Revamped, install the archive as a `Root/bin` mod. Use one method at a time.
+4. When updating, replace both DLLs together and keep your [JSON settings](#configuration). If you use Camera Unleashed, see the note about Mazzle’s DLL [above](#what-is-different).
 
-For the official version, use [Norbyte's build](https://www.nexusmods.com/baldursgate3/mods/2172).
+**To remove the fork**, disable its entry in your mod manager or remove the two files you installed manually. Restore the loader you backed up if another mod needs it. For the official extender, follow [Norbyte’s instructions](https://www.nexusmods.com/baldursgate3/mods/2172). Check the requirements of your save’s mods before loading it with a different extender.
 
 ## Troubleshooting this fork
 
-If the game still loads an older build, check which copy of `DWrite.dll` your mod manager deploys. This loader does not fetch updates. Check that both DLLs come from the same archive. When reporting a crash, include the fork version, mod manager, renderer (DX11 or Vulkan) and the last action before the crash. Remove personal paths from any log excerpts.
+If an older build seems to load, check the copy of `DWrite.dll` your manager deploys. The loader does not fetch updates. Compare [both DLL hashes](VERSIONS.md) and check [the troubleshooting notes](TROUBLESHOOTING.md).
+
+[Report a problem here](https://github.com/ArialSenki/bg3se/issues) or on the fork’s Nexus page. Include the fork and game versions, mod manager, renderer (DX11 or Vulkan) and last action before the problem. Remove personal data from log excerpts and keep crash dumps private. Please direct support requests for this build to me.
 
 ## Configuration
 

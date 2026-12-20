@@ -503,7 +503,7 @@ Osi.CharacterResetCooldowns(player)
 <a id="o2l_queries"></a>
 ### Osiris Queries
 
-The query behavior is a mirror of the one described in the [Exporting Lua functions to Osiris](#exporting-lua-functions-to-osiris) chapter.
+For the Osiris side of a QRY declaration, see [User Queries](#user-queries).
 
 For queries with zero OUT arguments, the function will return a boolean indicating whether the query succeeded (true) or failed (false).
 ```lua

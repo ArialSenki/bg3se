@@ -1,4 +1,18 @@
-# Troubleshooting Script Extender
+# Troubleshooting the unofficial fork
+
+[Installation](README.md#download-and-install) · [Ayuda en español](README.es.md) · [Check your DLLs](VERSIONS.md)
+
+I maintain the unofficial fork. Its local loader reads both DLLs from the game’s `bin` folder. It does not contact an update server.
+
+1. Check your mod manager and game folder for overlapping copies. Verify the [two hashes](VERSIONS.md) against one archive.
+2. Check `%LOCALAPPDATA%\BG3ScriptExtender\Updater.log` for loader problems and `Extender.log` for the extender itself. Check [CustomProfile](README.md#configuration) if startup stops after switching profiles.
+3. Test on a copy of the profile. Record the game version, renderer and what you did before the problem. [Report fork issues here](https://github.com/ArialSenki/bg3se/issues). Keep saves, memory dumps and private data off the public tracker.
+
+---
+
+## Original Script Extender documentation
+
+The notes below describe Norbyte’s original distribution. Its updater, server, download and support instructions apply to the official build only.
 
 Below are some fixes that can be attempted if you are having problems with Script Extender.
 
