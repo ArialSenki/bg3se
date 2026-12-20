@@ -1,12 +1,12 @@
 # BG3 Script Extender · Unofficial fork
 
-**[Download 34-fork.4](https://github.com/ArialSenki/bg3se/releases/download/34-fork.4/BG3SE-Unofficial-Fork-34-fork.4.zip)** · [Install](#download-and-install) · [Español](README.es.md) · [Version history](HISTORY.md) · [Get help](#troubleshooting-this-fork)
+**[Download 34-fork.4](https://github.com/ArialSenki/bg3se/releases/download/34-fork.4/BG3SE-Unofficial-Fork-34-fork.4.zip)** · [Install](#download-and-install) · [All six versions](HISTORY.md) · [Get help](#troubleshooting-this-fork)
 
 I maintain this unofficial fork of [Norbyte’s Script Extender](https://github.com/Norbyte/bg3se) for Baldur’s Gate 3. It uses a local loader, works with mod managers and keeps crash reports on your PC. **All credit for the original Script Extender goes to Norbyte.** This fork is based on SE v34 at [`2aee1edc`](https://github.com/Norbyte/bg3se/commit/2aee1edcb5741b63b948a39f5f14e3f64d07b084).
 
 [34-fork.4](https://github.com/ArialSenki/bg3se/releases/tag/34-fork.4) supersedes RC1. It fixes a freeze with Chains Be Gone and improves collection handling, drag and drop, texture caching and local crash reports. [Full changelog](CHANGELOG.md)
 
-> **Windows says 34-fork.2?** The DLLs in three published archives share that label. [Check both files](VERSIONS.md) before you replace anything.
+> **Windows says 34-fork.2?** Four builds share that label, including 34-fork.4. [Check both files](VERSIONS.md) before you replace anything.
 
 ## What is different
 

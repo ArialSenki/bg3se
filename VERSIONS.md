@@ -1,22 +1,20 @@
 # Which build do I have?
 
-[Install 34-fork.4](README.md#download-and-install) · [Español](#en-español) · [Version history](HISTORY.md)
+[Install 34-fork.4](README.md#download-and-install) · [Version history](HISTORY.md)
 
-The published Windows DLLs in **34-fork.3**, **34-fork.4-rc1** and **34-fork.4** all show **34-fork.2** in the Product version field. Their file versions are also shared. A [resource correction](https://github.com/ArialSenki/bg3se/commit/a88f7c7116fa7ae9342e8dacf7a778107caf1301) on `unofficial-fork` updates the two labels in source. The published ZIPs keep their original bytes.
+The Windows DLLs from **34-fork.2**, **34-fork.3**, **34-fork.4-rc1** and **34-fork.4** all show **34-fork.2** in the Product version field. Their file versions are also shared. A [resource correction](https://github.com/ArialSenki/bg3se/commit/a88f7c7116fa7ae9342e8dacf7a778107caf1301) on `unofficial-fork` updates the two labels in source. The published ZIPs keep their original bytes.
 
 To identify your build, open PowerShell in the folder containing the two DLLs that the game loads. For a virtual installation, check the copy supplied by your enabled mod. Run the command below and compare **both** results with the same release. The command only reads the files.
 
 ```powershell
 Get-FileHash -Algorithm SHA256 -LiteralPath .\DWrite.dll, .\BG3ScriptExtender.dll | Format-List Path, Hash
 ```
+ 
+### Reading the results
 
-## En español
+Use the pair from one ZIP. A mixed installation, a different distribution or a local build can give you a different result. Back up your settings and replace both files together if you need to reinstall. The hashes below are for the DLLs inside the ZIP.
 
-Las dos DLL de las tres publicaciones de GitHub indican `34-fork.2` en **Versión del producto**. Ya corregí los dos textos en el código de la rama del fork. Los ZIP publicados conservan sus archivos originales.
-
-Abre PowerShell en la carpeta de las DLL activas y ejecuta el comando anterior. Compara los dos resultados con una misma versión. Una mezcla de archivos, otra distribución o una compilación propia puede dar valores distintos. Si necesitas reinstalar, haz una copia de tus ajustes y usa las dos DLL del mismo ZIP.
-
-## GitHub archives / Archivos de GitHub
+## GitHub archives
 
 ### [34-fork.4](https://github.com/ArialSenki/bg3se/releases/tag/34-fork.4)
 
@@ -37,4 +35,25 @@ AD064E5236615741FA38CD248F21FD7BD43E0A1FE4196B4427946B0AC0DB1BD2  BG3ScriptExten
 ```text
 542B1A8BB83930CB3E267DDBCFF1A00604477D3610DADDF68936DD92FD9A4624  DWrite.dll
 7B0E7D30D63633FC4FDC24BDA24936C44AB2BF2CD055FFA70835CDDEF6E8C270  BG3ScriptExtender.dll
+```
+
+### [34-fork.2](https://github.com/ArialSenki/bg3se/releases/tag/34-fork.2)
+
+```text
+13F3BAD203E57FF704A1C39BE8F49629F124FA4380643ACD29F0AC543F127A44  DWrite.dll
+145D0D882C3AEBB66CAC176DA14A55159AAD1979E86A8184097665C597A3D66E  BG3ScriptExtender.dll
+```
+
+### [34-fork.1](https://github.com/ArialSenki/bg3se/releases/tag/34-fork.1)
+
+```text
+3347A93FA029B0AFE24F83AD3B06547DD2F90EF6F355E48180A2AA851BFA8415  DWrite.dll
+F6C928A3D8AE455E2EE0F0C35280152B1DFC321626EDD38F7BAEAFF4F57C2BA2  BG3ScriptExtender.dll
+```
+
+### [33-fork.3](https://github.com/ArialSenki/bg3se/releases/tag/33-fork.3)
+
+```text
+D44592A45F3281250C56C47E187C83811CCFD72E85F91F80A6FDFA4AB5529F4B  DWrite.dll
+85834D49F67526C862624563CD073BC5A191618E823EBD955F26FA0ADFDCF239  BG3ScriptExtender.dll
 ```

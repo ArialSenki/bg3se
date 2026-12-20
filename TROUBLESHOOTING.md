@@ -1,6 +1,6 @@
 # Troubleshooting the unofficial fork
 
-[Installation](README.md#download-and-install) · [Ayuda en español](README.es.md) · [Check your DLLs](VERSIONS.md)
+[Installation](README.md#download-and-install) · [Check your DLLs](VERSIONS.md)
 
 I maintain the unofficial fork. Its local loader reads both DLLs from the game’s `bin` folder. It does not contact an update server.
 
@@ -56,7 +56,6 @@ If your game is crashing, here are some steps you can take to try to resolve the
 
     If a mod is incompatible with your game version, check if there's an update available for it.
     Otherwise, you'll need to contact that mod's author. 
-
 
 ## Characters are behaving strangely/Items don't work/I'm experiencing game issues other than crashes
 

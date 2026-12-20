@@ -1,48 +1,47 @@
 # Credit goes to the TModLoader project team (https://github.com/tModLoader/tModLoader) for the
 # original issue template.
 
-name: Bug report / Informar de un problema
+name: Bug report
 description: Help me reproduce a problem with BG3 Script Extender fork.
 labels: [bug]
 body:
   - type: markdown
     attributes:
       value: |
-        Thanks for the report. You can write in English or Spanish. Puedes escribir en español.
-        [Setup and troubleshooting](https://github.com/ArialSenki/bg3se/blob/unofficial-fork/TROUBLESHOOTING.md) · [Guía en español](https://github.com/ArialSenki/bg3se/blob/unofficial-fork/README.es.md) · [Existing reports / Incidencias](https://github.com/ArialSenki/bg3se/issues)
+        Thanks for the report. You can write in English or Spanish.
+        [Setup and troubleshooting](https://github.com/ArialSenki/bg3se/blob/unofficial-fork/TROUBLESHOOTING.md) · [Existing reports](https://github.com/ArialSenki/bg3se/issues)
         This tracker is for my unofficial fork. [Identify the two DLLs](https://github.com/ArialSenki/bg3se/blob/unofficial-fork/VERSIONS.md) if Windows shows 34-fork.2.
 
         Please keep private paths, keys, saves and crash dumps out of this public report.
-        Evita publicar rutas personales, claves, partidas y volcados de memoria.
   - type: input
     id: version
     attributes:
-      label: Mod and version / Mod y versión
+      label: Mod and version
       placeholder: 34-fork.4, 34-fork.4-rc1 or earlier
     validations:
       required: true
   - type: input
     id: game
     attributes:
-      label: Game build and platform / Versión del juego y plataforma
+      label: Game build and platform
       placeholder: Baldur’s Gate 3, patch, store and operating system
     validations:
       required: true
   - type: textarea
     id: setup
     attributes:
-      label: Loader and renderer / Cargador y renderizador
+      label: Loader and renderer
       description: Manual installation or mod manager, DX11 or Vulkan, and any other native loaders you use.
   - type: textarea
     id: reproduce
     attributes:
-      label: Steps and result / Pasos y resultado
-      description: What did you do, what did you expect and what happened? ¿Qué hiciste, qué esperabas y qué pasó?
+      label: Steps and result
+      description: What did you do, what did you expect and what happened?
     validations:
       required: true
   - type: textarea
     id: log
     attributes:
-      label: Relevant log lines / Líneas del registro
-      description: Optional. Review the excerpt first. Opcional. Revisa el fragmento antes de enviarlo.
+      label: Relevant log lines
+      description: Optional. Remove personal paths, account names and keys before posting.
       render: text

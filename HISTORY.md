@@ -1,24 +1,26 @@
-# Release history / Historial de versiones
+# Release history
 
-[All projects / Todos los proyectos](https://github.com/ArialSenki/ArialSenki/blob/main/HISTORY.md) · 2026-12-20
+[Current guide](README.md) · [All projects](https://github.com/ArialSenki/ArialSenki/blob/main/HISTORY.md) · [GitHub Releases](https://github.com/ArialSenki/bg3se/releases)
 
-**Version** opens the source tag or, where marked †, a commit that identifies the build. **Dates** open the Nexus file list or GitHub release. Archived files are for reference. A dash means no matching listing was found.
+I’ve grouped each release with its original Nexus upload and the corresponding GitHub files. Dates are in UTC. A later GitHub date can mean I added a copy of an earlier release here.
 
-**Versión** abre la etiqueta del código o, si lleva †, un cambio que identifica esa versión. **Las fechas** abren los archivos de Nexus o la publicación en GitHub. Un guion indica que no consta en esa plataforma. Las variantes de una misma versión se agrupan en una fila.
+## BG3 Script Extender · Unofficial fork
 
-## BG3 Script Extender
+**[Download 34-fork.4](https://github.com/ArialSenki/bg3se/releases/tag/34-fork.4)** · [Check both DLLs](VERSIONS.md) · [Full changelog](CHANGELOG.md)
 
-[Identify your DLLs / Identifica tus DLL](VERSIONS.md)
+[Nexus files](https://www.nexusmods.com/baldursgate3/mods/27294?tab=files) · [Original changelog](https://www.nexusmods.com/baldursgate3/mods/27294?tab=logs)
 
-[Files](https://www.nexusmods.com/baldursgate3/mods/27294?tab=files) · [Nexus changelog](https://www.nexusmods.com/baldursgate3/mods/27294?tab=logs) · [GitHub Releases](https://github.com/ArialSenki/bg3se/releases) · [CHANGELOG.md](https://github.com/ArialSenki/bg3se/blob/unofficial-fork/CHANGELOG.md)
+| Version | Nexus Mods | GitHub download | Source | Notes |
+| --- | --- | --- | --- | --- |
+| `34-fork.4` | [2026-12-18](https://www.nexusmods.com/baldursgate3/mods/27294?tab=files) | [2026-12-18](https://github.com/ArialSenki/bg3se/releases/tag/34-fork.4) | [Code](https://github.com/ArialSenki/bg3se/tree/34-fork.4) | Recommended. Chains Be Gone, Noesis and local crash reports. |
+| `34-fork.4-rc1` | [2026-12-18](https://www.nexusmods.com/baldursgate3/mods/27294?tab=files) | [2026-12-18](https://github.com/ArialSenki/bg3se/releases/tag/34-fork.4-rc1) | [Code](https://github.com/ArialSenki/bg3se/tree/34-fork.4-rc1) | Release candidate. Superseded by 34-fork.4. |
+| `34-fork.3` | [2026-12-17](https://www.nexusmods.com/baldursgate3/mods/27294?tab=files) | [2026-12-17](https://github.com/ArialSenki/bg3se/releases/tag/34-fork.3) | [Code](https://github.com/ArialSenki/bg3se/tree/34-fork.3) | Mod menus at startup and DX11 resizing. |
+| `34-fork.2` | [2026-12-13](https://www.nexusmods.com/baldursgate3/mods/27294?tab=files) | [2026-12-20](https://github.com/ArialSenki/bg3se/releases/tag/34-fork.2) | [Code](https://github.com/ArialSenki/bg3se/tree/34-fork.2) | Timers, mod data and menu reloads. |
+| `34-fork.1` | [2026-12-08](https://www.nexusmods.com/baldursgate3/mods/27294?tab=files) | [2026-12-20](https://github.com/ArialSenki/bg3se/releases/tag/34-fork.1) | [Code](https://github.com/ArialSenki/bg3se/tree/34-fork.1) | Norbyte’s v34 and Mazzle’s camera API. |
+| `33-fork.3` | [2026-12-08](https://www.nexusmods.com/baldursgate3/mods/27294?tab=files) | [2026-12-20](https://github.com/ArialSenki/bg3se/releases/tag/33-fork.3) | [Code](https://github.com/ArialSenki/bg3se/tree/33-fork.3) | First public beta, based on Norbyte’s v33. |
 
-Unofficial fork of [Norbyte’s Script Extender](https://github.com/Norbyte/bg3se). / Versión no oficial basada en el trabajo de Norbyte.
+### Matching your files
 
-| Version / Versión | Nexus Mods | GitHub Releases |
-| --- | --- | --- |
-| [`34-fork.4`](https://github.com/ArialSenki/bg3se/tree/34-fork.4) | [2026-12-19](https://www.nexusmods.com/baldursgate3/mods/27294?tab=files) | [2026-12-18](https://github.com/ArialSenki/bg3se/releases/tag/34-fork.4) |
-| [`34-fork.4-rc1`](https://github.com/ArialSenki/bg3se/tree/34-fork.4-rc1) | [2026-12-18](https://www.nexusmods.com/baldursgate3/mods/27294?tab=files) | [2026-12-18](https://github.com/ArialSenki/bg3se/releases/tag/34-fork.4-rc1) |
-| [`34-fork.3`](https://github.com/ArialSenki/bg3se/tree/34-fork.3) | [2026-12-17](https://www.nexusmods.com/baldursgate3/mods/27294?tab=files) | [2026-12-17](https://github.com/ArialSenki/bg3se/releases/tag/34-fork.3) |
-| [`34-fork.2`](https://github.com/ArialSenki/bg3se/tree/ecfb2ebcd2aa51260a29adf5e3d873db3dbc28b0) † | [2026-12-13](https://www.nexusmods.com/baldursgate3/mods/27294?tab=files) | — |
-| [`34-fork.1`](https://github.com/ArialSenki/bg3se/tree/faa97746ef6dd28d5b3f804ecdb5fac838ca742f) † | [2026-12-08](https://www.nexusmods.com/baldursgate3/mods/27294?tab=files) | — |
-| [`33-fork.3`](https://github.com/ArialSenki/bg3se/tree/65010543740d2603a78922d75a9c520389b6b97f) † | [2026-12-08](https://www.nexusmods.com/baldursgate3/mods/27294?tab=files) | — |
+Windows reports `34-fork.2` on the original DLLs for four different releases. I’ve listed [both SHA-256 hashes for each download](VERSIONS.md#github-archives) so you can identify the pair you actually have.
+
+This fork builds on [Norbyte’s Script Extender](https://github.com/Norbyte/bg3se). The source tags for the early betas include the author credit in `33-fork.3` and [Mazzle’s camera and keyboard work](https://github.com/Norbyte/bg3se/pull/633) in `34-fork.1`. Each archive retains its original notices.
