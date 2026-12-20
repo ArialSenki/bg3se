@@ -47,20 +47,38 @@ If an older build seems to load, check the copy of `DWrite.dll` your manager dep
 
 Settings are read from `ScriptExtenderSettings.json` next to the game exe.
 
-| Variable | Type | Default | Description |
-|--|--|--|--|
-| CustomProfile | String | empty | Optional folder name under `%LOCALAPPDATA%\Larian Studios`, for example `MyCampaign`. Leave it unset to use the default profile. |
-| CreateConsole | Boolean | false | Opens the extender console window. |
-| ConsoleQuickEdit | Boolean | false | Lets you select and copy console text by clicking and dragging (QuickEdit). The game freezes while text is selected; press Esc or Enter to continue. |
-| VerboseLog | Boolean | false | Writes the extender's internal trace (script paths, Lua resets, network handshake) to the log. |
-| EnableLogging | Boolean | false | Logs Osiris activity (rule evaluation, queries, etc.) to a file. |
-| LogRuntime | Boolean | false | Logs the extender console and script output to a file. |
-| LogCompile | Boolean | false | Logs Osiris story compilation to a file. |
-| LogFailedCompile | Boolean | true | Logs errors during Osiris story compilation to a file. |
-| LogDirectory | String | `My Documents\OsirisLogs` | Folder for the Osiris logs. |
-| SendCrashReports | Boolean | true | After an extender crash, writes `LastCrash.dmp` and `LastCrash.txt` to `%LOCALAPPDATA%\BG3ScriptExtender`. Nothing is uploaded. |
-| DeveloperMode | Boolean | false | Enables debug functionality for mod development, and the verbose log. |
-| EnableAchievements | Boolean | true | Re-enables achievements for modded games. |
+### Profiles and gameplay
+
+- **`CustomProfile`** (string, default empty)  
+  Optional folder name under `%LOCALAPPDATA%\Larian Studios`, for example `MyCampaign`. Leave it unset to use the default profile.
+- **`EnableAchievements`** (boolean, default `true`)  
+  Re-enables achievements for modded games.
+
+### Console and development
+
+- **`CreateConsole`** (boolean, default `false`)  
+  Opens the extender console window.
+- **`ConsoleQuickEdit`** (boolean, default `false`)  
+  Lets you select and copy console text by clicking and dragging (QuickEdit). The game freezes while text is selected. Press Esc or Enter to continue.
+- **`DeveloperMode`** (boolean, default `false`)  
+  Enables debug functionality for mod development, and the verbose log.
+
+### Logs and crash reports
+
+- **`EnableLogging`** (boolean, default `false`)  
+  Logs Osiris activity (rule evaluation, queries, etc.) to a file.
+- **`LogRuntime`** (boolean, default `false`)  
+  Logs the extender console and script output to a file.
+- **`LogCompile`** (boolean, default `false`)  
+  Logs Osiris story compilation to a file.
+- **`LogFailedCompile`** (boolean, default `true`)  
+  Logs errors during Osiris story compilation to a file.
+- **`VerboseLog`** (boolean, default `false`)  
+  Writes the extender's internal trace (script paths, Lua resets, network handshake) to the log.
+- **`LogDirectory`** (string, default `My Documents\OsirisLogs`)  
+  Folder for the Osiris logs.
+- **`SendCrashReports`** (boolean, default `true`)  
+  After an extender crash, writes `LastCrash.dmp` and `LastCrash.txt` to `%LOCALAPPDATA%\BG3ScriptExtender`. Nothing is uploaded.
 
 CustomProfile does not isolate all game files or Steam Cloud saves. Back up your game profile before switching profiles.
 
