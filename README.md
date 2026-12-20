@@ -90,10 +90,9 @@ The loader reads `ScriptExtenderUpdaterConfig.json` for two values only:
 
 ## Building
 
-1. Run `first-time-setup.bat` from the MSVC x64 Native Tools command prompt after cloning, to set up the external dependencies.
-2. Build with Visual Studio 2022 (toolset v143), x64:
-   - `BG3Extender` in the `Game Release` configuration gives `BG3ScriptExtender.dll`;
-   - `BG3Updater` in `Release` gives the loader, shipped as `DWrite.dll`.
+I build the loader and the extender separately. The projects specify `v145`. With Visual Studio 2022, pass `/p:PlatformToolset=v143` to MSBuild. Build Optick before the extender, since the solution leaves that project out.
+
+[Build order, dependencies and output files](BUILDING.md) · [Check the version of a downloaded DLL](VERSIONS.md)
 
 ## API documentation
 
