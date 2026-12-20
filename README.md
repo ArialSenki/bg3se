@@ -1,6 +1,6 @@
 # BG3 Script Extender - Unofficial Fork
 
-[Install](#download-and-install) · [Settings](#configuration) · [Changes](CHANGELOG.md) · [Report a problem with this fork](https://github.com/ArialSenki/bg3se/issues)
+[Install](#download-and-install) · [Settings](#configuration) · [Changes](CHANGELOG.md) · [Report a problem with this fork](https://github.com/ArialSenki/bg3se/issues) · [Release history / Historial](HISTORY.md)
 
 **Versión no oficial basada en el trabajo de [Norbyte](https://github.com/Norbyte/bg3se).** Cierra el juego y desactiva cualquier otra instalación del extensor. Copia las dos DLL del directorio `bin` del ZIP a `Baldurs Gate 3\bin`. Al actualizar, sustituye ambas juntas y conserva tus ajustes JSON.
 
