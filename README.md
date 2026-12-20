@@ -1,5 +1,9 @@
 # BG3 Script Extender - Unofficial Fork
 
+[Install](#download-and-install) · [Settings](#configuration) · [Changes](CHANGELOG.md) · [Report a problem with this fork](https://github.com/ArialSenki/bg3se/issues)
+
+**Versión no oficial basada en el trabajo de [Norbyte](https://github.com/Norbyte/bg3se).** Cierra el juego y desactiva cualquier otra instalación del extensor. Copia las dos DLL del directorio `bin` del ZIP a `Baldurs Gate 3\bin`. Al actualizar, sustituye ambas juntas y conserva tus ajustes JSON.
+
 **BG3 Script Extender 34-fork.4** · [GitHub releases](https://github.com/ArialSenki/bg3se/releases) · [Nexus Mods](https://www.nexusmods.com/baldursgate3/mods/27294?tab=files)
 
 By ArialSenki. A fork of [Norbyte's Baldur's Gate 3 Script Extender](https://github.com/Norbyte/bg3se), based on SE v34 (upstream main, commit `2aee1edc`).
@@ -35,6 +39,10 @@ Fixed issues from the upstream tracker: 248, 339, 408, 482, 509, 522, 563, 570, 
 3. When updating, replace both DLLs together. Keep your existing JSON settings.
 
 For the official version, use [Norbyte's build](https://www.nexusmods.com/baldursgate3/mods/2172).
+
+## Troubleshooting this fork
+
+If the game still loads an older build, check which copy of `DWrite.dll` your mod manager deploys. This loader does not fetch updates. Check that both DLLs come from the same archive. When reporting a crash, include the fork version, mod manager, renderer (DX11 or Vulkan) and the last action before the crash. Remove personal paths from any log excerpts.
 
 ## Configuration
 
