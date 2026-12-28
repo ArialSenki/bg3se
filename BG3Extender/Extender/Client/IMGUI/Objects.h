@@ -396,6 +396,7 @@ public:
     bool Closeable{ false };
     GuiMeasureScaling Scaling{ GuiMeasureScaling::Absolute };
     lua::LuaDelegate<void(lua::ImguiHandle)> OnClose;
+    lua::LuaDelegate<void(lua::ImguiHandle)> OnResize;
     lua::ImguiHandle MainMenu;
 
 private:

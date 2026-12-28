@@ -1057,7 +1057,12 @@ bool Window::BeginRender(DrawingContext& context)
 void Window::EndRender(DrawingContext& context)
 {
     if (rendering_) {
+        auto const notifyResize = Open && OnResize;
+        auto const previousSize = notifyResize ? LastSize : glm::vec2{};
         EndDrawingWindow();
+        if (notifyResize && (LastSize.x != previousSize.x || LastSize.y != previousSize.y)) {
+            Manager->GetEventQueue().Call(OnResize, lua::ImguiHandle(Handle));
+        }
         ImGui::End();
         context.PopScaling();
         rendering_ = false;
@@ -1166,7 +1171,7 @@ void CollapsingHeader::SetOpen(bool open, std::optional<GuiCond> cond)
 {
     open_ = SetOpenRequest{
         .Open = open,
-        .Cond = cond ? (ImGuiCond)*cond : ImGuiCond_Once
+        .Cond = cond ? (ImGuiCond)*cond : ImGuiCond_Always
     };
 }
 
@@ -1244,7 +1249,7 @@ void Tree::SetOpen(bool open, std::optional<GuiCond> cond)
 {
     open_ = SetOpenRequest{
         .Open = open,
-        .Cond = cond ? (ImGuiCond)*cond : ImGuiCond_Once
+        .Cond = cond ? (ImGuiCond)*cond : ImGuiCond_Always
     };
 }
 
@@ -1545,7 +1550,6 @@ void Selectable::StyledRender(DrawingContext& context)
                 Manager->GetEventQueue().Call(OnDoubleClick, lua::ImguiHandle(Handle));
             }
         } else {
-            Selected = !Selected;
             if (OnClick) {
                 Manager->GetEventQueue().Call(OnClick, lua::ImguiHandle(Handle));
             }
@@ -2404,6 +2408,10 @@ void IMGUIManager::UpdateStyle()
             style.*size = std::max(style.*size, 1.0f);
         }
     }
+
+    // ScaleAllSizes() truncates MouseCursorScale to 0 below combined scale 1.0, collapsing tooltip/drag-drop cursor offset.
+    style.MouseCursorScale = std::max(1.0f,
+        unscaledStyle.MouseCursorScale * requestedScale_ * requestedUiScaleMultiplier_);
 
     style.FontScaleMain = requestedScale_ * requestedFontScaleMultiplier_;
     scale_ = requestedScale_;
