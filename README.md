@@ -1,6 +1,6 @@
 # BG3 Script Extender · Unofficial fork
 
-> **34-fork.5-rc4 is under review.** Back up your profile and DLLs and use a separate save. See the [changes](CHANGELOG.md) and [test instructions](Tests/README.md).
+> **34-fork.5-rc5 is under review.** Back up your profile and DLLs and use a separate save. See the [changes](CHANGELOG.md) and [test instructions](Tests/README.md).
 
 **[Download 34-fork.4](https://github.com/ArialSenki/bg3se/releases/download/34-fork.4/BG3SE-Unofficial-Fork-34-fork.4.zip)** · [Install](#download-and-install) · [Release history](HISTORY.md) · [Get help](#troubleshooting-this-fork)
 

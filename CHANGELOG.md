@@ -1,5 +1,13 @@
 # Changelog
 
+## 34-fork.5-rc5
+
+Local Windows x64 release candidate under review. Install both DLLs together.
+
+- Capture Vulkan queue family, count and flags at device creation, including early startup. Only query unflagged graphics queues requested by the game. Wait until presentation to choose the matching queue and create the command pool.
+- Skip the overlay when presentation does not use a verified graphics queue or the startup information is missing. Leave the game presentation path intact. Older loaders can transfer their legacy state but do not supply the new Vulkan queue information.
+- Log requested queues, the selected family and index, the first presentation and overlay errors, and a single timeout warning. Stop issuing overlay commands after a detected device loss. This does not recover the game's device or establish the cause of the earlier timeout.
+
 ## 34-fork.5-rc4
 
 Local Windows x64 candidate under review. Back up your game profile before testing.
