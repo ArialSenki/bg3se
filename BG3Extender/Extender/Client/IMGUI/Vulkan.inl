@@ -80,7 +80,7 @@ public:
             BindInstance(static_cast<VkInstance>(early.instance));
             if (early.device) {
                 BindDevice(static_cast<VkPhysicalDevice>(early.physical), static_cast<VkDevice>(early.device));
-                if (early.chain) {
+                if (early.chain && device_ == static_cast<VkDevice>(early.device)) {
                     VkSwapchainCreateInfoKHR info{};
                     info.imageExtent = { early.width, early.height };
                     info.imageArrayLayers = early.layers;
@@ -439,6 +439,15 @@ private:
     void BindDevice(VkPhysicalDevice physicalDevice, VkDevice device)
     {
         std::lock_guard _(globalResourceLock_);
+        auto createPipelineCache = reinterpret_cast<PFN_vkCreatePipelineCache>(vkGetDeviceProcAddr(device, "vkCreatePipelineCache"));
+        auto createSwapchainKHR = reinterpret_cast<PFN_vkCreateSwapchainKHR>(vkGetDeviceProcAddr(device, "vkCreateSwapchainKHR"));
+        auto destroySwapchainKHR = reinterpret_cast<PFN_vkDestroySwapchainKHR>(vkGetDeviceProcAddr(device, "vkDestroySwapchainKHR"));
+        auto queuePresentKHR = reinterpret_cast<PFN_vkQueuePresentKHR>(vkGetDeviceProcAddr(device, "vkQueuePresentKHR"));
+        if (!createPipelineCache || !createSwapchainKHR || !destroySwapchainKHR || !queuePresentKHR) {
+            IMGUI_DEBUG("Skipping Vulkan device without presentation entry points");
+            return;
+        }
+
         // A second device created by an overlay must not take ownership of our resources.
         if (device != device_) {
             if (swapChain_ || !retiredPools_.empty()) return;
@@ -469,20 +478,15 @@ private:
 
         IMGUI_DEBUG("Detected graphics queue family %d, %p", queueFamily, queue);
 
-        auto createPipelineCache = (PFN_vkCreatePipelineCache*)vkGetDeviceProcAddr(device_, "vkCreatePipelineCache");
-        auto createSwapchainKHR = (PFN_vkCreatePipelineCache*)vkGetDeviceProcAddr(device_, "vkCreateSwapchainKHR");
-        auto destroySwapchainKHR = (PFN_vkCreatePipelineCache*)vkGetDeviceProcAddr(device_, "vkDestroySwapchainKHR");
-        auto queuePresentKHR = (PFN_vkQueuePresentKHR*)vkGetDeviceProcAddr(device_, "vkQueuePresentKHR");
-
         if (!CreatePipelineCacheHook_.IsWrapped()) {
             IMGUI_DEBUG("Hooking CreatePipelineCache()");
 
             DetourTransactionBegin();
             DetourUpdateThread(GetCurrentThread());
-            CreatePipelineCacheHook_.Wrap(createPipelineCache);
-            CreateSwapchainKHRHook_.Wrap(createSwapchainKHR);
-            DestroySwapchainKHRHook_.Wrap(destroySwapchainKHR);
-            QueuePresentKHRHook_.Wrap(queuePresentKHR);
+            CreatePipelineCacheHook_.Wrap(reinterpret_cast<void*>(createPipelineCache));
+            CreateSwapchainKHRHook_.Wrap(reinterpret_cast<void*>(createSwapchainKHR));
+            DestroySwapchainKHRHook_.Wrap(reinterpret_cast<void*>(destroySwapchainKHR));
+            QueuePresentKHRHook_.Wrap(reinterpret_cast<void*>(queuePresentKHR));
             DetourTransactionCommit();
         }
     }
