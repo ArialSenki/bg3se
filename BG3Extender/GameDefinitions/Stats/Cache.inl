@@ -17,6 +17,10 @@ void StatEnumerationCache::Build(RPGEnumeration const& enumeration)
 
 	// Cap value list size in case the enum contains irrationally large values
 	maxValue = std::min(maxValue, (int32_t)enumeration.Values.size() * 10);
+	// Flag labels are one-based bit positions in a single 64-bit stat.
+	if (RPGEnumeration::IsFlagType(enumeration.Name)) {
+		maxValue = std::min(maxValue, (int32_t)64);
+	}
 	Labels.resize(maxValue + 1);
 
 	for (auto const& kv : enumeration.Values) {
@@ -59,6 +63,8 @@ void StatValuePools::Clear()
 	Floats.clear();
 	Guids.clear();
 	TranslatedStrings.clear();
+	ConditionToIndex.clear();
+	IndexedConditions = 0;
 }
 
 void StatValuePools::Refresh()
@@ -73,7 +79,9 @@ void StatValuePools::Refresh()
 
 	Int64s.clear();
 	for (uint32_t i = 1; i < stats->Int64s.size(); i++) {
-		Int64s.set(*stats->Int64s[i], (int32_t)i);
+		if (stats->Int64s[i]) {
+			Int64s.set(*stats->Int64s[i], (int32_t)i);
+		}
 	}
 
 	Floats.clear();
@@ -90,6 +98,12 @@ void StatValuePools::Refresh()
 	for (uint32_t i = 1; i < stats->TranslatedStrings.size(); i++) {
 		TranslatedStrings.set(stats->TranslatedStrings[i], (int32_t)i);
 	}
+
+	ConditionToIndex.clear();
+	for (uint32_t i = 0; i < stats->Conditions.size(); i++) {
+		ConditionToIndex.set(stats->Conditions[i], (int32_t)i);
+	}
+	IndexedConditions = stats->Conditions.size();
 }
 
 StatModifierCache const* StatStructureCache::GetCachedAttribute(uint32_t modifierListIndex, FixedString const& attribute)
@@ -99,13 +113,6 @@ StatModifierCache const* StatStructureCache::GetCachedAttribute(uint32_t modifie
 	if (!modifierList) return nullptr;
 
 	return modifierList->NameToModifier.get_or_default(attribute);
-}
-
-std::optional<int32_t> StatStructureCache::GetCachedCondition(STDString const& condition)
-{
-	RebuildIfNecessary();
-	auto idx = liveData_->ConditionToIndex.try_get(condition);
-	return idx ? *idx : std::optional<int32_t>{};
 }
 
 void StatStructureCache::Invalidate()
@@ -143,10 +150,6 @@ void StatStructureCache::Rebuild()
 
 	for (uint32_t i = 0; i < stats->ModifierLists.Values.size(); i++) {
 		CacheModifierList(i, *stats->ModifierLists.Values[i]);
-	}
-
-	for (uint32_t i = 0; i < stats->Conditions.size(); i++) {
-		buildData_->ConditionToIndex.set(stats->Conditions[i], i);
 	}
 
 	previousData_.reset();

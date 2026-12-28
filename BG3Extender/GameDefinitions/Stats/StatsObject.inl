@@ -3,13 +3,12 @@
 
 BEGIN_NS(stats)
 
-STDString* ConditionId::Get() const
+std::optional<STDString> ConditionId::Get() const
 {
-    if (Id == -1) {
-        return nullptr;
-    }
-
-    return &GetStaticSymbols().GetStats()->Conditions[Id];
+    if (Id < 0) return {};
+    auto stats = GetStaticSymbols().GetStats();
+    if (!stats) return {};
+    return stats->GetConditions(Id);
 }
 
 Array<Functor*> FunctorGroup::GetFunctors() const
@@ -179,19 +178,14 @@ std::optional<Array<Object::RollCondition>*> Object::GetRollConditions(StatModif
     return RollConditions.try_get(attribute.Name);
 }
 
-std::optional<StringView> Object::GetConditions(StatModifierCache const& attribute) const
+std::optional<STDString> Object::GetConditions(StatModifierCache const& attribute) const
 {
     if (attribute.Type != RPGEnumerationType::Conditions) {
         return {};
     }
 
     auto index = IndexedProperties[attribute.Index];
-    auto val = GetStaticSymbols().GetStats()->GetConditions(index);
-    if (val) {
-        return **val;
-    } else {
-        return {};
-    }
+    return GetStaticSymbols().GetStats()->GetConditions(index);
 }
 
 void Object::SetString(int attributeIndex, FixedString const& value)
@@ -450,7 +444,7 @@ bool Object::SetRollConditions(StatModifierCache const& attribute, std::optional
     if (value) {
         RollConditions.set(attribute.Name, *value);
     } else {
-        // FIXME - clearing roll conditions not implemented!
+        RollConditions.remove(attribute.Name);
     }
 
     return true;
@@ -466,6 +460,11 @@ bool Object::CopyFrom(Object* source)
         auto copyModifier = stats->ModifierLists.GetByHandle(source->ModifierListIndex);
         OsiError("Cannot copy stats from object '" << source->Name << "' (a " << (copyModifier ? copyModifier->Name.GetString() : "(Unknown)")
             << ") to an object of type " << (objModifier ? objModifier->Name.GetString() : "(Unknown)"));
+        return false;
+    }
+
+    if (IndexedProperties.size() != source->IndexedProperties.size()) {
+        OsiError("Cannot copy stats from '" << source->Name << "' to '" << Name << "': different attribute counts");
         return false;
     }
 

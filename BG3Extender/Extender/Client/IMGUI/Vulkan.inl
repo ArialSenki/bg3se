@@ -35,8 +35,6 @@ END_SE()
    VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT | \
    VK_ACCESS_TRANSFER_READ_BIT | VK_ACCESS_HOST_READ_BIT | VK_ACCESS_MEMORY_READ_BIT)
 
-#define VK_CHECK(expr) { auto _rval = (expr); if (_rval != VK_SUCCESS) { ERR(#expr " failed: %d", _rval); } }
-
 BEGIN_NS(extui)
 
 class VulkanBackend : public RenderingBackend
@@ -50,8 +48,9 @@ public:
     ~VulkanBackend() override
     {
         IMGUI_DEBUG("Destroying VK backend");
-        releaseSwapChain(swapchain_);
         DestroyUI();
+        releaseSwapChain(swapchain_);
+        ReleaseRetiredPools();
         DisableHooks();
     }
 
@@ -73,7 +72,7 @@ public:
         CreatePipelineCacheHook_.SetPostHook(&VulkanBackend::vkCreatePipelineCacheHooked, this);
         CreateSwapchainKHRHook_.SetPostHook(&VulkanBackend::vkCreateSwapchainKHRHooked, this);
         DestroySwapchainKHRHook_.SetPreHook(&VulkanBackend::vkDestroySwapchainKHRHooked, this);
-        QueuePresentKHRHook_.SetPreHook(&VulkanBackend::vkQueuePresentKHRHooked, this);
+        QueuePresentKHRHook_.SetWrapper(&VulkanBackend::vkQueuePresentKHRHooked, this);
 
         auto early = TakeGraphicsStartupState();
         if (early.instance) {
@@ -114,13 +113,15 @@ public:
     void InitializeUI() override
     {
         if (initialized_) return;
+        if (!renderQueue_ || !swapchain_.renderPass_ || !swapchain_.commandPool_ || swapchain_.images_.size() < 2) return;
 
         IMGUI_DEBUG("VulkanBackend::InitializeUI()");
 
-        VkDescriptorPoolSize poolSize
-        {
-            .type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
-            .descriptorCount = TextureHardCap,
+        // ImGui 1.93 binds images and samplers in separate descriptor sets.
+        static_assert(TextureHardCap >= TextureSoftCap + IMGUI_IMPL_VULKAN_MINIMUM_SAMPLED_IMAGE_POOL_SIZE);
+        VkDescriptorPoolSize poolSizes[] = {
+            { VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, TextureHardCap },
+            { VK_DESCRIPTOR_TYPE_SAMPLER, IMGUI_IMPL_VULKAN_MINIMUM_SAMPLER_POOL_SIZE }
         };
 
         VkDescriptorPoolCreateInfo createInfo
@@ -128,15 +129,15 @@ public:
             .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO,
             .pNext = nullptr,
             .flags = VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT,
-            .maxSets = TextureHardCap,
-            .poolSizeCount = 1,
-            .pPoolSizes = &poolSize
+            .maxSets = TextureHardCap + IMGUI_IMPL_VULKAN_MINIMUM_SAMPLER_POOL_SIZE,
+            .poolSizeCount = 2,
+            .pPoolSizes = poolSizes
         };
-        // The pool and the sampler live as long as the device: a swapchain rebuild (resize,
-        // fullscreen toggle) calls this again, and texture descriptor sets allocated before it
-        // are still cached by image widgets and freed into this pool later (upstream issue 597).
-        if (descriptorPool_ == VK_NULL_HANDLE) {
-            VK_CHECK(vkCreateDescriptorPool(device_, &createInfo, nullptr, &descriptorPool_));
+        auto result = vkCreateDescriptorPool(device_, &createInfo, nullptr, &descriptorPool_);
+        if (result != VK_SUCCESS) {
+            descriptorPool_ = VK_NULL_HANDLE;
+            ERR("[IMGUI] vkCreateDescriptorPool failed: %d", result);
+            return;
         }
 
         IMGUI_DEBUG("VK initialization: desc pool %p", descriptorPool_);
@@ -189,14 +190,15 @@ public:
         drawViewport_ = -1;
         initialized_ = false;
 
-        // Texture sets were allocated with the backend's descriptor set layout, which the
-        // shutdown just destroyed. Images keep their texture id, so the sets can't be freed
-        // now: a frame built before the rebuild may still use them. Retire them and move to a
-        // new generation, so images bind again; RetireOldSets frees them once a whole frame of
-        // the new generation was drawn and the GPU is done with the older ones.
-        for (auto const& it : textureDescriptors_) {
-            retiredSets_.push_back(RetiredSet{ it.Value(), textureGeneration_.load(), RetiredSetPresents });
+        // ImGui leaves its sampler sets in external pools. Retire the entire generation
+        // so an old frame can finish using its images without starving the next backend.
+        if (poolSubmitted_ || !textureDescriptors_.empty()) {
+            retiredPools_.push_back(RetiredPool{ descriptorPool_, textureGeneration_.load(), RetiredPoolPresents });
+        } else {
+            vkDestroyDescriptorPool(device_, descriptorPool_, nullptr);
         }
+        descriptorPool_ = VK_NULL_HANDLE;
+        poolSubmitted_ = false;
         textureDescriptors_.clear();
         textureGeneration_++;
     }
@@ -269,17 +271,16 @@ public:
 
     std::optional<TextureLoadResult> RegisterTexture(TextureDescriptor* descriptor) override
     {
+        std::lock_guard _(globalResourceLock_);
         if (!initialized_) return {};
 
-        if (descriptor->Vulkan.Views.size() != 1 || !descriptor->Vulkan.Views[0]->View) {
+        if (descriptor->Vulkan.Views.size() != 1 || !descriptor->Vulkan.Views[0] || !descriptor->Vulkan.Views[0]->View) {
             ERR("VK texture has no render view?");
             return {};
         }
 
         auto view = descriptor->Vulkan.Views[0]->View;
-        if (!view) return {};
-
-        if (textures_ > TextureSoftCap) {
+        if (textures_ >= TextureSoftCap) {
             if (!textureLimitWarningShown_) {
                 ERR("UI texture limit reached. Newly loaded textures may not load or render correctly");
                 textureLimitWarningShown_ = true;
@@ -299,15 +300,10 @@ public:
     {
         // The render thread may be tearing the UI down (swapchain rebuild) at the same time.
         std::lock_guard _(globalResourceLock_);
-        // Not only while initialized_: a swapchain rebuild may have the UI down right now, but
-        // the pool (and the set pointing at this soon destroyed view) survives the rebuild.
-        if (descriptorPool_ == VK_NULL_HANDLE) return;
-
+        // Older sets belong to retired pools. Still drop the reference during a rebuild.
         auto imageView = static_cast<VkImageView>(opaqueHandle);
         auto desc = textureDescriptors_.get_or_default(imageView, 0);
         if (desc) {
-            // Freed directly into our own pool: the ImGui backend may have been shut down
-            // and re-created since the set was allocated.
             vkFreeDescriptorSets(device_, descriptorPool_, 1, &desc);
             textureDescriptors_.remove(imageView);
         }
@@ -354,6 +350,7 @@ private:
         VkFence fence{ VK_NULL_HANDLE };
         VkSemaphore uiDoneSemaphore{ VK_NULL_HANDLE };
         VkCommandBuffer commandBuffer{ VK_NULL_HANDLE };
+        bool inFlight{ false };
     };
 
     struct SwapchainInfo
@@ -442,6 +439,12 @@ private:
     void BindDevice(VkPhysicalDevice physicalDevice, VkDevice device)
     {
         std::lock_guard _(globalResourceLock_);
+        // A second device created by an overlay must not take ownership of our resources.
+        if (device != device_) {
+            if (swapChain_ || !retiredPools_.empty()) return;
+            pipelineCache_ = VK_NULL_HANDLE;
+            renderQueue_ = VK_NULL_HANDLE;
+        }
         physicalDevice_ = physicalDevice;
         device_ = device;
         
@@ -486,24 +489,19 @@ private:
 
     void vkDestroyDeviceHooked(VkDevice device, const VkAllocationCallbacks* pAllocator)
     {
-        if (device != device_) return;
-
         std::lock_guard _(globalResourceLock_);
+        if (device != device_) return;
         IMGUI_DEBUG("VK device destroyed");
 
         DestroyUI();
         releaseSwapChain(swapchain_);
 
-        // Destroyed while device_ still names the device (it was nulled first before).
-        if (descriptorPool_ != VK_NULL_HANDLE) {
-            vkDestroyDescriptorPool(device_, descriptorPool_, nullptr);
-            descriptorPool_ = VK_NULL_HANDLE;
-            textureDescriptors_.clear();
-            retiredSets_.clear();
-            // Their sets went with the pool; later unregister calls no longer count them down
-            textures_ = 0;
-        }
+        ReleaseRetiredPools();
+        textures_ = 0;
 
+        swapChain_ = VK_NULL_HANDLE;
+        pendingSwapChain_ = VK_NULL_HANDLE;
+        pipelineCache_ = VK_NULL_HANDLE;
         physicalDevice_ = VK_NULL_HANDLE;
         device_ = VK_NULL_HANDLE;
         queueFamily_ = 0;
@@ -519,6 +517,8 @@ private:
     {
         if (result != VK_SUCCESS) return;
 
+        std::lock_guard _(globalResourceLock_);
+        if (device != device_) return;
         IMGUI_DEBUG("VK pipeline cache created: %p", *pPipelineCache);
         pipelineCache_ = *pPipelineCache;
     }
@@ -533,7 +533,20 @@ private:
         if (result != VK_SUCCESS) return;
 
         std::lock_guard _(globalResourceLock_);
+        if (device != device_) return;
         IMGUI_DEBUG("VK swap chain created: %p", *pSwapchain);
+        if (swapChain_) {
+            // Vulkan allows creating a replacement before the old images are released.
+            // Defer setup until the game destroys the old chain. Never retain caller pointers.
+            if (pCreateInfo->oldSwapchain && (pCreateInfo->oldSwapchain == swapChain_
+                || pCreateInfo->oldSwapchain == pendingSwapChain_)) {
+                pendingSwapChain_ = *pSwapchain;
+                pendingSwapInfo_.imageExtent = pCreateInfo->imageExtent;
+                pendingSwapInfo_.imageFormat = pCreateInfo->imageFormat;
+                pendingSwapInfo_.imageArrayLayers = pCreateInfo->imageArrayLayers;
+            }
+            return;
+        }
         swapChain_ = *pSwapchain;
         collectSwapChainInfo(pCreateInfo);
     }
@@ -543,21 +556,28 @@ private:
         VkSwapchainKHR swapchain,
         const VkAllocationCallbacks* pAllocator)
     {
-        if (device != device_ || swapchain != swapChain_) return;
-
         std::lock_guard _(globalResourceLock_);
+        if (device != device_ || !swapchain) return;
+        if (swapchain == pendingSwapChain_) {
+            pendingSwapChain_ = VK_NULL_HANDLE;
+            return;
+        }
+        if (swapchain != swapChain_) return;
+
         IMGUI_DEBUG("VK swap chain destroyed");
         DestroyUI();
         releaseSwapChain(swapchain_);
 
-        swapChain_ = VK_NULL_HANDLE;
+        swapChain_ = pendingSwapChain_;
+        pendingSwapChain_ = VK_NULL_HANDLE;
         pipelineCache_ = VK_NULL_HANDLE;
+        if (swapChain_) collectSwapChainInfo(&pendingSwapInfo_);
     }
 
     void releaseSwapChain(SwapchainInfo& swapchain)
     {
         for (auto& image : swapchain.images_) {
-            vkFreeCommandBuffers(device_, swapchain.commandPool_, 1, &image.commandBuffer);
+            if (image.commandBuffer) vkFreeCommandBuffers(device_, swapchain.commandPool_, 1, &image.commandBuffer);
             vkDestroySemaphore(device_, image.uiDoneSemaphore, nullptr);
             vkDestroyFence(device_, image.fence, nullptr);
             vkDestroyFramebuffer(device_, image.framebuffer, nullptr);
@@ -580,6 +600,13 @@ private:
     void collectSwapChainInfo(const VkSwapchainCreateInfoKHR* pCreateInfo)
     {
         SwapchainInfo& swapInfo = swapchain_;
+        // A failed create may leave its output undefined. Only release valid handles.
+        auto created = [&](VkResult result, auto& handle, char const* operation) {
+            if (CheckOverlayResult(result, operation)) return true;
+            handle = VK_NULL_HANDLE;
+            releaseSwapChain(swapInfo);
+            return false;
+        };
 
         swapInfo.width_ = pCreateInfo->imageExtent.width;
         swapInfo.height_ = pCreateInfo->imageExtent.height;
@@ -621,7 +648,7 @@ private:
                 NULL,    // dependencies
             };
 
-            VK_CHECK(vkCreateRenderPass(device_, &rpinfo, NULL, &swapInfo.renderPass_));
+            if (!created(vkCreateRenderPass(device_, &rpinfo, NULL, &swapInfo.renderPass_), swapInfo.renderPass_, "vkCreateRenderPass")) return;
         }
 
         {
@@ -631,21 +658,28 @@ private:
                 VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT,
                 queueFamily_
             };
-            VK_CHECK(vkCreateCommandPool(device_, &createInfo, nullptr, &swapchain_.commandPool_));
+            if (!created(vkCreateCommandPool(device_, &createInfo, nullptr, &swapInfo.commandPool_), swapInfo.commandPool_, "vkCreateCommandPool")) return;
         }
 
         // serialise out the swap chain images
         {
             uint32_t numSwapImages{ 0 };
-            VK_CHECK(vkGetSwapchainImagesKHR(device_, swapChain_, &numSwapImages, NULL));
-
-            swapInfo.images_.resize(numSwapImages);
+            if (!CheckOverlayResult(vkGetSwapchainImagesKHR(device_, swapChain_, &numSwapImages, NULL), "vkGetSwapchainImagesKHR")
+                || numSwapImages < 2) {
+                releaseSwapChain(swapInfo);
+                return;
+            }
 
             Array<VkImage> images;
             images.resize(numSwapImages);
 
             // go through our own function so we assign these images IDs
-            VK_CHECK(vkGetSwapchainImagesKHR(device_, swapChain_, &numSwapImages, images.data()));
+            if (!CheckOverlayResult(vkGetSwapchainImagesKHR(device_, swapChain_, &numSwapImages, images.data()), "vkGetSwapchainImagesKHR")
+                || numSwapImages < 2) {
+                releaseSwapChain(swapInfo);
+                return;
+            }
+            swapInfo.images_.resize(numSwapImages);
 
             for (uint32_t i = 0; i < numSwapImages; i++)
             {
@@ -668,20 +702,20 @@ private:
                         VK_COMMAND_BUFFER_LEVEL_PRIMARY,
                         1
                     };
-                    VK_CHECK(vkAllocateCommandBuffers(device_, &allocInfo, &imInfo.commandBuffer));
+                    if (!created(vkAllocateCommandBuffers(device_, &allocInfo, &imInfo.commandBuffer), imInfo.commandBuffer, "vkAllocateCommandBuffers")) return;
                 }
 
                 {
                     VkFenceCreateInfo fenceInfo = { VK_STRUCTURE_TYPE_FENCE_CREATE_INFO, NULL,
                                                     VK_FENCE_CREATE_SIGNALED_BIT };
 
-                    VK_CHECK(vkCreateFence(device_, &fenceInfo, NULL, &imInfo.fence));
+                    if (!created(vkCreateFence(device_, &fenceInfo, NULL, &imInfo.fence), imInfo.fence, "vkCreateFence")) return;
                 }
 
                 {
                     VkSemaphoreCreateInfo semInfo = { VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO };
 
-                    VK_CHECK(vkCreateSemaphore(device_, &semInfo, NULL, &imInfo.uiDoneSemaphore));
+                    if (!created(vkCreateSemaphore(device_, &semInfo, NULL, &imInfo.uiDoneSemaphore), imInfo.uiDoneSemaphore, "vkCreateSemaphore")) return;
                 }
 
                 {
@@ -697,7 +731,7 @@ private:
                         {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1},
                     };
 
-                    VK_CHECK(vkCreateImageView(device_, &info, NULL, &imInfo.view));
+                    if (!created(vkCreateImageView(device_, &info, NULL, &imInfo.view), imInfo.view, "vkCreateImageView")) return;
 
                     VkFramebufferCreateInfo fbinfo = {
                         VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO,
@@ -711,33 +745,40 @@ private:
                         1,
                     };
 
-                    VK_CHECK(vkCreateFramebuffer(device_, &fbinfo, NULL, &imInfo.framebuffer));
+                    if (!created(vkCreateFramebuffer(device_, &fbinfo, NULL, &imInfo.framebuffer), imInfo.framebuffer, "vkCreateFramebuffer")) return;
                 }
             }
         }
     }
 
-    void presentPreHook(VkPresentInfoKHR* pPresentInfo)
+    static bool CheckOverlayResult(VkResult result, char const* operation)
+    {
+        if (result == VK_SUCCESS) return true;
+        ERR("[IMGUI] %s failed: %d, skipping overlay", operation, result);
+        return false;
+    }
+
+    VkSemaphore SubmitOverlay(VkPresentInfoKHR const* pPresentInfo)
     {
         auto& vp = viewports_[drawViewport_].Viewport;
-        if (!vp.DrawDataP.Valid) return;
+        if (!vp.DrawDataP.Valid || pPresentInfo->pImageIndices[0] >= swapchain_.images_.size()) return VK_NULL_HANDLE;
 
         auto& image = swapchain_.images_[pPresentInfo->pImageIndices[0]];
+        if (!image.fence || !image.uiDoneSemaphore || !image.commandBuffer || !image.framebuffer) return VK_NULL_HANDLE;
         IMGUI_FRAME_DEBUG("vkQueuePresentKHR: Swap chain image #%d (%p)", pPresentInfo->pImageIndices[0], image.image);
 
-        // wait for this command buffer to be free
-        // If this ring has never been used the fence is signalled on creation.
-        // this should generally be a no-op because we only get here when we've acquired the image
-        VK_CHECK(vkWaitForFences(device_, 1, &image.fence, VK_TRUE, 50000000));
+        // A timeout leaves the old submission in flight. Never reset its buffer or fence.
+        if (image.inFlight) {
+            if (!CheckOverlayResult(vkWaitForFences(device_, 1, &image.fence, VK_TRUE, 50000000), "vkWaitForFences")) return VK_NULL_HANDLE;
+            image.inFlight = false;
+        }
 
-        VK_CHECK(vkResetFences(device_, 1, &image.fence));
-
-        VK_CHECK(vkResetCommandBuffer(image.commandBuffer, 0));
+        if (!CheckOverlayResult(vkResetCommandBuffer(image.commandBuffer, 0), "vkResetCommandBuffer")) return VK_NULL_HANDLE;
 
         VkCommandBufferBeginInfo beginInfo = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO, NULL,
                                               VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT };
 
-        VK_CHECK(vkBeginCommandBuffer(image.commandBuffer, &beginInfo));
+        if (!CheckOverlayResult(vkBeginCommandBuffer(image.commandBuffer, &beginInfo), "vkBeginCommandBuffer")) return VK_NULL_HANDLE;
 
         VkImageMemoryBarrier bbBarrier = {
             VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
@@ -761,14 +802,11 @@ private:
             0, NULL,
             1, &bbBarrier);
 
-        uint32_t ringIdx = 0;
-
         VkSubmitInfo submitInfo = { VK_STRUCTURE_TYPE_SUBMIT_INFO };
 
-        VkPipelineStageFlags waitStages[3] = { VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT };
-
-        // wait on the present's semaphores
-        submitInfo.pWaitDstStageMask = waitStages;
+        // Vulkan requires one stage mask for every semaphore supplied by the game.
+        waitStages_.resize(pPresentInfo->waitSemaphoreCount, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT);
+        submitInfo.pWaitDstStageMask = waitStages_.data();
         submitInfo.pWaitSemaphores = pPresentInfo->pWaitSemaphores;
         submitInfo.waitSemaphoreCount = pPresentInfo->waitSemaphoreCount;
 
@@ -810,41 +848,57 @@ private:
             0, NULL,
             1, &bbBarrier);
 
-        VK_CHECK(vkEndCommandBuffer(image.commandBuffer));
+        if (!CheckOverlayResult(vkEndCommandBuffer(image.commandBuffer), "vkEndCommandBuffer")) return VK_NULL_HANDLE;
 
-        {
-            submitInfo.commandBufferCount = 1;
-            submitInfo.pCommandBuffers = &image.commandBuffer;
+        submitInfo.commandBufferCount = 1;
+        submitInfo.pCommandBuffers = &image.commandBuffer;
+        if (!CheckOverlayResult(vkResetFences(device_, 1, &image.fence), "vkResetFences")) return VK_NULL_HANDLE;
+        if (!CheckOverlayResult(vkQueueSubmit(renderQueue_, 1, &submitInfo, image.fence), "vkQueueSubmit")) return VK_NULL_HANDLE;
 
-            VK_CHECK(vkQueueSubmit(renderQueue_, 1, &submitInfo, image.fence));
-        }
-
-        // the next thing waits on our new semaphore - whether a subsequent overlay render or the
-        // present
-        const_cast<VkSemaphore*>(pPresentInfo->pWaitSemaphores)[0] = submitInfo.pSignalSemaphores[0];
-        pPresentInfo->waitSemaphoreCount = 1;
+        // A failed submit signals neither the fence nor the semaphore.
+        image.inFlight = true;
+        poolSubmitted_ = true;
+        return image.uiDoneSemaphore;
     }
 
     // Called with globalResourceLock_ held, after each present that drew the UI
-    void RetireOldSets()
+    void RetireOldPools()
     {
-        if (retiredSets_.empty() || descriptorPool_ == VK_NULL_HANDLE) return;
-
-        for (auto it = retiredSets_.begin(); it != retiredSets_.end();) {
+        for (auto it = retiredPools_.begin(); it != retiredPools_.end();) {
             // Count presents only once the drawn frame was built entirely after the rebuild
             if (drawGeneration_ > it->Generation && --it->PresentsLeft <= 0) {
-                vkFreeDescriptorSets(device_, descriptorPool_, 1, &it->Set);
-                it = retiredSets_.erase(it);
+                vkDestroyDescriptorPool(device_, it->Pool, nullptr);
+                it = retiredPools_.erase(it);
             } else {
                 ++it;
             }
         }
     }
 
-    void vkQueuePresentKHRHooked(
-        VkQueue queue,
-        const VkPresentInfoKHR* pPresentInfo)
+    void ReleaseRetiredPools()
     {
+        for (auto const& pool : retiredPools_) {
+            vkDestroyDescriptorPool(device_, pool.Pool, nullptr);
+        }
+        retiredPools_.clear();
+    }
+
+    VkResult vkQueuePresentKHRHooked(VkQueuePresentKHRHookType::BaseFuncType* next,
+        VkQueue queue, VkPresentInfoKHR const* pPresentInfo)
+    {
+        auto done = PreparePresent(pPresentInfo);
+        if (!done) return next(queue, pPresentInfo);
+
+        // Keep both the caller's structure and its (possibly empty) wait array untouched.
+        auto present = *pPresentInfo;
+        present.pWaitSemaphores = &done;
+        present.waitSemaphoreCount = 1;
+        return next(queue, &present);
+    }
+
+    VkSemaphore PreparePresent(VkPresentInfoKHR const* pPresentInfo)
+    {
+        std::lock_guard _(globalResourceLock_);
         if (pPresentInfo->swapchainCount != 1
             || pPresentInfo->pSwapchains[0] != swapChain_) {
             IMGUI_FRAME_DEBUG("vkQueuePresentKHR: Bad swapchain (%d: %p vs. %p)",
@@ -852,10 +906,9 @@ private:
                 pPresentInfo->swapchainCount ? pPresentInfo->pSwapchains[0] : nullptr,
                 swapChain_);
             frameNo_++;
-            return;
+            return VK_NULL_HANDLE;
         }
 
-        std::lock_guard _(globalResourceLock_);
         if (!initialized_) {
             IMGUI_DEBUG("vkQueuePresentKHR: Render backend initialized yet");
             frameNo_ = 0;
@@ -876,15 +929,17 @@ private:
             }
         }
 
+        VkSemaphore done{ VK_NULL_HANDLE };
         if (initialized_ && drawViewport_ != -1) {
-            presentPreHook(const_cast<VkPresentInfoKHR*>(pPresentInfo));
-            RetireOldSets();
+            done = SubmitOverlay(pPresentInfo);
+            if (done) RetireOldPools();
         } else {
             IMGUI_FRAME_DEBUG("vkQueuePresentKHR: Cannot append command buffer - initialized %d, drawViewport %d",
                 initialized_ ? 1 : 0, drawViewport_);
         }
 
         frameNo_++;
+        return done;
     }
 
     IMGUIManager& ui_;
@@ -894,6 +949,8 @@ private:
     uint32_t queueFamily_{ 0 };
     VkQueue renderQueue_{ VK_NULL_HANDLE };
     VkSwapchainKHR swapChain_{ VK_NULL_HANDLE };
+    VkSwapchainKHR pendingSwapChain_{ VK_NULL_HANDLE };
+    VkSwapchainCreateInfoKHR pendingSwapInfo_{};
     VkPipelineCache pipelineCache_{ VK_NULL_HANDLE };
     VkDescriptorPool descriptorPool_{ VK_NULL_HANDLE };
     std::array<ViewportInfo, 3> viewports_;
@@ -909,17 +966,18 @@ private:
 
     HashMap<VkImageView, VkDescriptorSet> textureDescriptors_;
 
-    struct RetiredSet
+    struct RetiredPool
     {
-        VkDescriptorSet Set;
+        VkDescriptorPool Pool;
         uint32_t Generation;
         int PresentsLeft;
     };
 
-    // Presents (of frames of a newer generation) to wait before freeing a retired set:
+    // Presents (of frames of a newer generation) to wait before freeing a retired pool:
     // more than the frames the game keeps in flight
-    static constexpr int RetiredSetPresents = 4;
-    std::vector<RetiredSet> retiredSets_;
+    static constexpr int RetiredPoolPresents = 4;
+    std::vector<RetiredPool> retiredPools_;
+    bool poolSubmitted_{ false };
     std::atomic<uint32_t> textureGeneration_{ 0 };
     uint32_t frameGeneration_{ 0 };
     uint32_t drawGeneration_{ 0 };
@@ -933,6 +991,7 @@ private:
     VkQueuePresentKHRHookType QueuePresentKHRHook_;
 
     SwapchainInfo swapchain_;
+    std::vector<VkPipelineStageFlags> waitStages_;
     uint32_t textures_{ 0 };
 };
 

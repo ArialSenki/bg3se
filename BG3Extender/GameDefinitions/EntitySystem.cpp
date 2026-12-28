@@ -1392,12 +1392,15 @@ bool EntitySystemHelpersBase::WasComponentChanged(EntityHandle entityHandle, Ext
 void* EntitySystemHelpersBase::GetRawSingleton(ExtComponentType type)
 {
     auto& meta = GetComponentMeta(type);
+    if (!meta.ComponentIndex) return nullptr;
     if (meta.SingleComponentQuery == ecs::UndefinedQuery) {
-        WARN("No query defined for singleton %s?", GetComponentName(*meta.ComponentIndex)->c_str());
+        auto name = GetComponentName(*meta.ComponentIndex);
+        WARN("No query defined for singleton %s?", name ? name->c_str() : "<unknown>");
         return nullptr;
     }
 
-    auto world = GetEntityWorld();
+    auto world = World;
+    if (!world || (unsigned)meta.SingleComponentQuery >= world->Queries.Queries.size()) return nullptr;
     auto const& query = world->Queries.Queries[(unsigned)meta.SingleComponentQuery];
     if (query.EntityStorages.empty()) {
         return nullptr;
@@ -1421,12 +1424,15 @@ void* EntitySystemHelpersBase::GetRawSingleton(ExtComponentType type)
 EntityHandle EntitySystemHelpersBase::GetSingletonEntity(ExtComponentType type)
 {
     auto& meta = GetComponentMeta(type);
+    if (!meta.ComponentIndex) return {};
     if (meta.SingleComponentQuery == ecs::UndefinedQuery) {
-        WARN("No query defined for singleton %s?", GetComponentName(*meta.ComponentIndex)->c_str());
+        auto name = GetComponentName(*meta.ComponentIndex);
+        WARN("No query defined for singleton %s?", name ? name->c_str() : "<unknown>");
         return {};
     }
 
-    auto world = GetEntityWorld();
+    auto world = World;
+    if (!world || (unsigned)meta.SingleComponentQuery >= world->Queries.Queries.size()) return {};
     auto const& query = world->Queries.Queries[(unsigned)meta.SingleComponentQuery];
     if (query.EntityStorages.empty()) {
         return {};
@@ -1909,7 +1915,7 @@ void EntitySystemHelpersBase::UpdateQueryCache()
                 )
             && query.GetExcludes().empty()) {
 
-            if (query.GetIncludes().empty()) {
+            if (!query.GetIncludes().empty()) {
                 MapSingleComponentQuery((QueryIndex)queryIndex, query.GetIncludes()[0]);
             } else {
                 MapSingleComponentQuery((QueryIndex)queryIndex, query.GetIncludeAny()[0]);
@@ -1980,8 +1986,9 @@ bool EntitySystemHelpersBase::SetSystemUpdateHook(SystemTypeIndex systemType, st
 
     auto& hook = systemHooks_[(unsigned)systemType];
     if (hook.OriginalUpdateProc == nullptr) {
-        auto& system = GetEntityWorld()->Systems.Systems[(unsigned)systemType];
-        if (system.System == nullptr) {
+        if (!World || (unsigned)systemType >= World->Systems.Systems.size()) return false;
+        auto& system = World->Systems.Systems[(unsigned)systemType];
+        if (system.System == nullptr || system.UpdateProc == nullptr) {
             return false;
         }
 

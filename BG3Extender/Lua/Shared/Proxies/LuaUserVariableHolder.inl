@@ -40,8 +40,9 @@ int UserVariableHolderMetatable::NewIndex(lua_State* L, CppObjectMetadata& self)
         return 0;
     }
 
-    CachedUserVariable value(L, Ref(L, 3));
-    vars.Set(L, EntityHandle(self.Value), key, *proto, std::move(value));
+    if (auto value = CachedUserVariable::FromLua(L, 3, key)) {
+        vars.Set(L, EntityHandle(self.Value), key, *proto, std::move(*value));
+    }
     return 0;
 }
 
@@ -142,8 +143,9 @@ int ModVariableHolderMetatable::NewIndex(lua_State* L, CppObjectMetadata& self)
         return 0;
     }
 
-    CachedUserVariable value(L, Ref(L, 3));
-    vars.Set(L, (uint32_t)self.Value, key, *proto, std::move(value));
+    if (auto value = CachedUserVariable::FromLua(L, 3, key)) {
+        vars.Set(L, (uint32_t)self.Value, key, *proto, std::move(*value));
+    }
     return 0;
 }
 

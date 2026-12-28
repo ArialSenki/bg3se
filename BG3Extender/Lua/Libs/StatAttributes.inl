@@ -33,7 +33,7 @@ FixedString ObjectHelpers::GetOriginalModId(Object const* obj)
 FixedString ObjectHelpers::GetUsing(Object const* obj)
 {
     auto stats = GetStaticSymbols().GetStats();
-    if (obj->Using) {
+    if (obj->Using >= 0) {
         auto parent = stats->Objects.GetByHandle(obj->Using);
         if (parent != nullptr) {
             return parent->Name;
@@ -83,7 +83,7 @@ void ClearStatsFunctors(Object* object, FixedString key, StringView value)
             pos = nextKey + 1;
             auto end = nextKey;
             auto start = end;
-            while (start > 0 && isalnum(functors[start - 1])) {
+            while (start > 0 && isalnum(static_cast<unsigned char>(functors[start - 1]))) {
                 start--;
             }
 
@@ -124,11 +124,16 @@ bool ObjectHelpers::SetRawAttribute(Object* object, FixedString key, StringView 
         return false;
     }
 
+    auto set = GetStaticSymbols().stats__Object__SetPropertyString;
+    if (!set) {
+        OsiError("stats::Object::SetPropertyString not mapped!");
+        return false;
+    }
+
     if (info->Type == RPGEnumerationType::StatsFunctors) {
         ClearStatsFunctors(object, key, value);
     }
 
-    auto set = GetStaticSymbols().stats__Object__SetPropertyString;
     set(object, key, value.data());
 
     return true;
@@ -159,7 +164,7 @@ PropertyOperationResult ObjectHelpers::FallbackGet(lua_State* L, lua::LifetimeHa
 
 PropertyOperationResult ObjectHelpers::FallbackSet(lua_State* L, Object* object, bg3se::FixedString const& prop, int index)
 {
-    return LuaStatSetAttribute(L, object, prop, 3);
+    return LuaStatSetAttribute(L, object, prop, index);
 }
 
 

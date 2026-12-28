@@ -100,7 +100,7 @@ public:
 
     void Flush(bool force);
     void Clear();
-    void Sync(Guid const& entity, FixedString const& key, UserVariablePrototype const& proto, UserVariable const* value);
+    void Sync(Guid const& entity, FixedString const& key, UserVariablePrototype const& proto, UserVariable& value);
     void DeferredSync(Guid const& entity, FixedString const& key);
 
 private:
@@ -267,7 +267,7 @@ struct CachedUserVariable
     CachedUserVariable(int64_t v) : Type(CachedUserVariableType::Int64), Value(v) {}
     CachedUserVariable(double v) : Type(CachedUserVariableType::Double), Value(v) {}
     CachedUserVariable(FixedString const& v) : Type(CachedUserVariableType::String), Value(v) {}
-    CachedUserVariable(lua_State* L, Ref const& v);
+    static std::optional<CachedUserVariable> FromLua(lua_State* L, int index, FixedString const& key);
     CachedUserVariable(lua_State* L, UserVariable const& v);
     CachedUserVariable(CachedUserVariable&& o) noexcept;
 
@@ -334,7 +334,7 @@ private:
     CachedUserVariable* GetFromCache(EntityHandle entity, FixedString const& key);
     CachedUserVariable* PutCache(lua_State* L, EntityHandle entity, FixedString const& key, Guid const& entityGuid, UserVariablePrototype const& proto, UserVariable const& value);
     CachedUserVariable* PutCache(EntityHandle entity, FixedString const& key, Guid const& entityGuid, UserVariablePrototype const& proto, CachedUserVariable && value, bool isWrite);
-    void MoveToGlobal(lua_State* L, EntityHandle entity, FixedString const& key, UserVariablePrototype const& proto, CachedUserVariable& var);
+    void MoveToGlobal(lua_State* L, EntityHandle entity, FixedString const& key, UserVariablePrototype const& proto, CachedUserVariable& var, bool deferIfMissing = false);
 };
 
 class CachedModVariableManager

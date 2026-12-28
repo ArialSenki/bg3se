@@ -175,8 +175,8 @@ struct RPGStats : public ProtectedGameObject<RPGStats>
     ModifierList * GetTypeInfo(Object * object);
 
     bool ObjectExists(FixedString const& statsId, FixedString const& type);
-    std::optional<Object*> CreateObject(FixedString const& name, FixedString const& type);
-    std::optional<Object*> CreateObject(FixedString const& name, int32_t modifierListIndex);
+    std::optional<Object*> CreateObject(FixedString const& name, FixedString const& type, Object* source = nullptr);
+    std::optional<Object*> CreateObject(FixedString const& name, int32_t modifierListIndex, Object* source = nullptr);
     Functors* ConstructFunctorSet(FixedString const& propertyName);
     Functor* ConstructFunctor(FunctorId action);
     void SyncWithPrototypeManager(Object* object);
@@ -191,7 +191,7 @@ struct RPGStats : public ProtectedGameObject<RPGStats>
     int CreatePooledGuid(Guid value);
     std::optional<TranslatedString> GetTranslatedString(int tsId);
     int CreatePooledTranslatedString(TranslatedString const& value);
-    std::optional<STDString*> GetConditions(int conditionsId);
+    std::optional<STDString> GetConditions(int conditionsId);
     int GetOrCreateConditions(STDString const& conditions);
 };
 

@@ -779,7 +779,12 @@ void DrawList::MakePersistent()
 
 void DrawList::MakeTransient()
 {
+	if (!persistent_) return;
 	persistent_ = false;
+	// The last widget may have released the list while it was persistent.
+	if (refCount_ == 0) {
+		manager_.MarkForRelease(handle_);
+	}
 }
 
 void DrawList::Clear()

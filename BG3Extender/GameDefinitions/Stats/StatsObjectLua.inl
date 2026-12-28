@@ -84,8 +84,8 @@ void Object::TryPushValue(lua_State* L, StatModifierCache const& attribute) cons
             auto stats = GetStaticSymbols().GetStats();
             for (auto const& cond : **conditions) {
                 auto condition = stats->GetConditions(cond.Conditions.Id);
-                if (condition && *condition) {
-                    settable(L, cond.Name, **condition);
+                if (condition) {
+                    settable(L, cond.Name, *condition);
                 }
             }
         } else {
@@ -220,6 +220,9 @@ bool Object::TrySetValue(lua_State* L, StatModifierCache const& attribute, int i
 
         case RPGEnumerationType::TranslatedString:
             return SetTranslatedString(attribute, {});
+
+        case RPGEnumerationType::RollConditions:
+            return SetRollConditions(attribute, {});
 
         case RPGEnumerationType::StatsFunctors:
             return SetFunctors(attribute, {});

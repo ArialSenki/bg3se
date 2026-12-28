@@ -89,7 +89,7 @@ function NetChannel:OnMessage(e)
                     Ext.Net.PostMessageToServer(e.Channel, reply, e.Module, nil, e.RequestId, self:IsBinary())
                 end
             else
-                _PE("Error during request dispatch for module " .. e.Module .. ", channel " .. e.Channel .. ": " .. ret)
+                _PE("Error during request dispatch for module " .. e.Module .. ", channel " .. e.Channel .. ": ", ret)
             end
         else
             Ext.Log.PrintWarning("Net request received for module " .. e.Module .. ", channel " .. e.Channel .. ", but no request handler was registered!")
@@ -98,7 +98,7 @@ function NetChannel:OnMessage(e)
         if self.MessageHandler then
             local ok, err = xpcall(self.MessageHandler, debug.traceback, request, e.UserID)
             if not ok then
-                _PE("Error during message dispatch for module " .. e.Module .. ", channel " .. e.Channel .. ": " .. err)
+                _PE("Error during message dispatch for module " .. e.Module .. ", channel " .. e.Channel .. ": ", err)
             end
         else
             Ext.Log.PrintWarning("Net message received for module " .. e.Module .. ", channel " .. e.Channel .. ", but no message handler was registered!")

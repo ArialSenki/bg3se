@@ -203,6 +203,14 @@ function SubscribableEvent:ProcessDeferredSubscriptions()
     end
 end
 
+-- Capture the handler traceback before the protected call unwinds.
+local function dispatchProfiled(handler, event)
+    Ext.Utils.ProfileBegin(handler)
+    local ok, result = xpcall(handler, debug.traceback, event)
+    Ext.Utils.ProfileEnd()
+    return ok, result
+end
+
 if Ext.Config.PerfMessagesEnabled then
 
     -- Separate profiler-enabled version for perf reasons
@@ -210,7 +218,7 @@ if Ext.Config.PerfMessagesEnabled then
         local startTime = Ext.Timer.MicrosecTime()
         local ok, result
         if Ext.Config.ProfilerEnabled then
-            ok, result = xpcall(function (ev) Ext.Utils.Profile(handler, ev) end, debug.traceback, event)
+            ok, result = dispatchProfiled(handler, event)
         else
             ok, result = xpcall(handler, debug.traceback, event)
         end
@@ -228,7 +236,7 @@ if Ext.Config.PerfMessagesEnabled then
 elseif Ext.Config.ProfilerEnabled then
 
     function SubscribableEvent:Dispatch(event, handler)
-        local ok, result = xpcall(function (ev) Ext.Utils.Profile(handler, ev) end, debug.traceback, event)
+        local ok, result = dispatchProfiled(handler, event)
         if not ok then
             Ext.Log.PrintError("Error while dispatching event " .. self.Name .. ": ", result)
         end
@@ -245,9 +253,7 @@ else
 
 end
 
-function SubscribableEvent:Throw(event)
-    self.EnterCount = self.EnterCount + 1
-
+local function dispatchSubscribers(self, event)
     local cur = self.First
     while cur ~= nil do
         if event.Stopped then
@@ -267,12 +273,19 @@ function SubscribableEvent:Throw(event)
 
         cur = cur.Next
     end
+end
 
+function SubscribableEvent:Throw(event)
+    if not self.First then return end
+    -- Reading event.Stopped itself may throw (e.g. an expired proxy).
+    -- Always unwind the nesting level so later subscriptions can take effect.
+    self.EnterCount = self.EnterCount + 1
+    local ok, err = pcall(dispatchSubscribers, self, event)
     self.EnterCount = self.EnterCount - 1
-
     if self.EnterCount == 0 then
         self:ProcessDeferredSubscriptions()
     end
+    if not ok then error(err, 0) end
 end
 
 return Class.Create(SubscribableEvent)

@@ -268,7 +268,7 @@ bool RPGStats::ObjectExists(FixedString const& statsId, FixedString const& type)
 }
 
 
-std::optional<Object*> RPGStats::CreateObject(FixedString const& name, FixedString const& type)
+std::optional<Object*> RPGStats::CreateObject(FixedString const& name, FixedString const& type, Object* source)
 {
     auto modifierIdx = ModifierLists.GetHandleByName(type);
     if (modifierIdx == -1) {
@@ -276,10 +276,10 @@ std::optional<Object*> RPGStats::CreateObject(FixedString const& name, FixedStri
         return {};
     }
 
-    return CreateObject(name, modifierIdx);
+    return CreateObject(name, modifierIdx, source);
 }
 
-std::optional<Object*> RPGStats::CreateObject(FixedString const& name, int32_t modifierListIndex)
+std::optional<Object*> RPGStats::CreateObject(FixedString const& name, int32_t modifierListIndex, Object* source)
 {
     auto modifierList = ModifierLists.GetByHandle(modifierListIndex);
     if (!modifierList) {
@@ -313,6 +313,12 @@ std::optional<Object*> RPGStats::CreateObject(FixedString const& name, int32_t m
                 object->IndexedProperties[i] = -1;
             }
         }
+    }
+
+    // A failed template copy must not leave the name registered.
+    if (source && !object->CopyFrom(source)) {
+        GameDelete(object);
+        return {};
     }
 
     Objects.Insert(object);
@@ -455,32 +461,41 @@ int RPGStats::CreatePooledTranslatedString(TranslatedString const& value)
     return id;
 }
 
-std::optional<STDString*> RPGStats::GetConditions(int conditionsId)
+std::optional<STDString> RPGStats::GetConditions(int conditionsId)
 {
-    if (conditionsId > 0) {
-        return &Conditions[conditionsId];
-    } else {
-        return {};
-    }
+    // The condition array is zero-based. Copy before another Lua thread can grow it.
+    std::lock_guard _(gStatStructureCache.GetValuePool().Lock);
+    if (conditionsId < 0 || static_cast<uint32_t>(conditionsId) >= Conditions.size()) return {};
+    return Conditions[conditionsId];
 }
 
 int RPGStats::GetOrCreateConditions(STDString const& conditions)
 {
-    auto cachedId = gStatStructureCache.GetCachedCondition(conditions);
-    if (cachedId) return *cachedId;
-
     if (conditions.empty()) {
         return -1;
     }
 
-    for (unsigned i = 0; i < Conditions.Size(); i++) {
-        if (Conditions[i] == conditions) {
-            return (int)i;
-        }
-    }
+    auto& pool = gStatStructureCache.GetValuePool();
+    std::lock_guard _(pool.Lock);
 
+    // The game's parser can append conditions outside GetOrCreateConditions.
+    if (pool.IndexedConditions > Conditions.size()) {
+        pool.ConditionToIndex.clear();
+        pool.IndexedConditions = 0;
+    }
+    for (auto i = pool.IndexedConditions; i < Conditions.size(); i++) {
+        pool.ConditionToIndex.set(Conditions[i], (int32_t)i);
+    }
+    pool.IndexedConditions = Conditions.size();
+
+    auto cachedId = pool.ConditionToIndex.try_get(conditions);
+    if (cachedId) return *cachedId;
+
+    auto id = (int)Conditions.size();
     Conditions.push_back(conditions);
-    return (int)Conditions.Size() - 1;
+    pool.ConditionToIndex.set(conditions, id);
+    pool.IndexedConditions = Conditions.size();
+    return id;
 }
 
 Modifier * RPGStats::GetModifierInfo(FixedString const& modifierListName, FixedString const& modifierName)

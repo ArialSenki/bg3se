@@ -75,8 +75,20 @@ public:
     void SavegameVisit(ObjectVisitor* visitor);
 
 private:
-    SaltedPool<EphemeralTimer> ephemeralTimers_;
-    SaltedPool<PersistentTimer> persistentTimers_;
+    // Keep the original kind bits and low 32 bits. Store 19 more generation
+    // bits above the flags, within the exact integer range of a Lua double.
+    static constexpr TimerHandle PackId(uint64_t id)
+    {
+        return (id & 0xffffffffull) | ((id >> 32) << 34);
+    }
+
+    static constexpr uint64_t PoolId(TimerHandle handle)
+    {
+        return (handle & 0xffffffffull) | ((handle >> 34) << 32);
+    }
+
+    SaltedPool<EphemeralTimer, uint64_t, uint32_t, 22, 29> ephemeralTimers_;
+    SaltedPool<PersistentTimer, uint64_t, uint32_t, 22, 29> persistentTimers_;
     HashMap<FixedString, LuaDelegate<void(RegistryEntry, TimerHandle)>> persistentCallbacks_;
     std::priority_queue<TimerQueueEntry, Vector<TimerQueueEntry>, std::greater<TimerQueueEntry>> queue_;
     Array<PersistentTimer> pendingRestore_;
@@ -87,6 +99,7 @@ private:
     uint64_t handleFlags_{ 0 };
     double lastUpdate_{ .0f };
     bool updated_{ false };
+    size_t invalidated_{ 0 };
 
     BaseTimer* Find(TimerHandle handle);
     void FireTimer(TimerQueueEntry const& entry);

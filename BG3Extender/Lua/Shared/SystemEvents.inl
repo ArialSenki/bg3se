@@ -36,15 +36,16 @@ void SystemEventHooks::FireDeferredEvents()
 
 SystemEventHooks::SystemHooks* SystemEventHooks::TryAddSystemType(ecs::SystemTypeIndex type)
 {
-    auto index = (uint16_t)type;
-    assert(index < hookedSystems_.size());
+    auto index = (unsigned)type;
+    if (index >= hookedSystems_.size()) return nullptr;
+
     if (!hookedSystemMask_[index]) {
-        hookedSystemMask_.Set(index);
         using namespace std::placeholders;
         bool bound = ecs_->SetSystemUpdateHook(type,
             std::bind(&SystemEventHooks::OnSystemPreUpdate, this, _1, _2, _3, _4),
             std::bind(&SystemEventHooks::OnSystemPostUpdate, this, _1, _2, _3, _4));
         if (!bound) return nullptr;
+        hookedSystemMask_.Set(index);
     }
 
     return &hookedSystems_[index];
@@ -52,6 +53,9 @@ SystemEventHooks::SystemHooks* SystemEventHooks::TryAddSystemType(ecs::SystemTyp
 
 std::optional<SystemEventHooks::SubscriptionIndex> SystemEventHooks::Subscribe(ecs::SystemTypeIndex system, RegistryEntry&& hook, bool postUpdate, bool once)
 {
+    auto pool = TryAddSystemType(system);
+    if (!pool) return {};
+
     SubscriptionIndex index;
     auto sub = subscriptions_.Add(index);
     sub->Hook = std::move(hook);
@@ -59,9 +63,6 @@ std::optional<SystemEventHooks::SubscriptionIndex> SystemEventHooks::Subscribe(e
     sub->PostUpdate = postUpdate;
     sub->Once = once;
     sub->Active = true;
-
-    auto pool = TryAddSystemType(system);
-    if (!pool) return {};
 
     if (postUpdate) {
         pool->PostUpdateHooks.push_back(index);

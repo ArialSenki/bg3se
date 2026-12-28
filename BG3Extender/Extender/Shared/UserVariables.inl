@@ -184,7 +184,8 @@ void UserVariable::FromNetMessage(net::UserVar const& var)
 
 size_t UserVariable::Budget() const
 {
-    size_t budget = 12;
+    // Two varint UUID halves, type, field tags and length prefixes.
+    size_t budget = 48;
     switch (Type) {
     case UserVariableType::Null: budget += 0; break;
     case UserVariableType::Boolean: budget += 1; break;
@@ -294,29 +295,30 @@ void UserVariableSyncWriter::Clear()
     syncMsgBudget_ = 0;
 }
 
-void UserVariableSyncWriter::Sync(Guid const& entity, FixedString const& key, UserVariablePrototype const& proto, UserVariable const* value)
+void UserVariableSyncWriter::Sync(Guid const& entity, FixedString const& key, UserVariablePrototype const& proto, UserVariable& value)
 {
-    if (proto.NeedsSyncFor(contextType_)) {
-        if (value && proto.Has(UserVariableFlags::SyncOnWrite)) {
-            USER_VAR_DBG("Immediate sync var %s/%s", entity.ToString().c_str(), key.GetString());
-            if (MakeSyncMessage()) {
-                AppendToSyncMessage(entity, key, *value);
-                SendSyncs();
-            }
-        } else if (proto.Has(UserVariableFlags::SyncOnTick)) {
-            USER_VAR_DBG("Request next tick sync for var %s/%s", entity.ToString().c_str(), key.GetString());
-            nextTickSyncs_.push_back(SyncRequest{
-                .Entity = entity,
-                .Variable = key
-            });
+    if (!proto.NeedsSyncFor(contextType_)) {
+        value.Dirty = false;
+        return;
+    }
+
+    if (proto.Has(UserVariableFlags::SyncOnWrite) && AppendToSyncMessage(entity, key, value)) {
+        SendSyncs();
+        value.Dirty = false;
+        return;
+    }
+
+    // A failed immediate write must be retried too. Queues hold keys, so one
+    // request suffices even if a mod writes every tick before the handshake.
+    auto previous = vars_->Get(entity, key);
+    if (!previous || !previous->Dirty) {
+        if (proto.Has(UserVariableFlags::SyncOnTick)) {
+            nextTickSyncs_.push_back(SyncRequest{ .Entity = entity, .Variable = key });
         } else {
-            USER_VAR_DBG("Request deferred sync for var %s/%s", entity.ToString().c_str(), key.GetString());
-            deferredSyncs_.push_back(SyncRequest{
-                .Entity = entity,
-                .Variable = key
-            });
+            DeferredSync(entity, key);
         }
     }
+    value.Dirty = true;
 }
 
 void UserVariableSyncWriter::DeferredSync(Guid const& entity, FixedString const& key)
@@ -329,10 +331,11 @@ void UserVariableSyncWriter::DeferredSync(Guid const& entity, FixedString const&
 
 bool UserVariableSyncWriter::AppendToSyncMessage(Guid const& entity, FixedString const& key, UserVariable const& value)
 {
-    if (syncMsgBudget_ > SyncMessageBudget) {
+    auto budget = value.Budget() + key.GetLength();
+    if (syncMsg_ && syncMsgBudget_ + budget > SyncMessageBudget) {
         SendSyncs();
-        if (!MakeSyncMessage()) return false;
     }
+    if (!MakeSyncMessage()) return false;
 
     auto var = syncMsg_->GetMessage().mutable_user_vars()->add_vars();
     switch (varClass_) {
@@ -344,14 +347,12 @@ bool UserVariableSyncWriter::AppendToSyncMessage(Guid const& entity, FixedString
     var->set_uuid2(entity.Val[1]);
     var->set_key(key.GetString());
     value.ToNetMessage(*var);
-    syncMsgBudget_ += value.Budget() + key.GetLength();
+    syncMsgBudget_ += budget;
     return true;
 }
 
 void UserVariableSyncWriter::FlushSyncQueue(Array<SyncRequest>& queue)
 {
-    if (!MakeSyncMessage()) return;
-
     for (auto const& req : queue) {
         auto value = vars_->Get(req.Entity, req.Variable);
         if (value && value->Dirty) {
@@ -432,14 +433,13 @@ void UserVariableManager::MarkDirty(Guid const& entity, FixedString const& key, 
     auto proto = GetPrototype(key);
     if (proto == nullptr) return;
 
-    value.Dirty = true;
-    sync_.Sync(entity, key, *proto, &value);
+    sync_.Sync(entity, key, *proto, value);
 }
 
 UserVariableManager::EntityVariables* UserVariableManager::Set(Guid const& entity, FixedString const& key, UserVariablePrototype const& proto, UserVariable&& value)
 {
     if (value.Dirty) {
-        sync_.Sync(entity, key, proto, &value);
+        sync_.Sync(entity, key, proto, value);
     }
 
     auto it = vars_.try_get(entity);
@@ -775,8 +775,7 @@ void ModVariableManager::MarkDirty(Guid const& modUuid, FixedString const& key, 
     auto proto = GetPrototype(modUuid, key);
     if (proto == nullptr) return;
 
-    value.Dirty = true;
-    sync_.Sync(modUuid, key, *proto, &value);
+    sync_.Sync(modUuid, key, *proto, value);
 }
 
 ModVariableMap* ModVariableManager::Set(Guid const& modUuid, FixedString const& key, UserVariablePrototype const& proto, UserVariable&& value)
@@ -789,7 +788,7 @@ ModVariableMap* ModVariableManager::Set(Guid const& modUuid, FixedString const& 
 void ModVariableManager::Set(ModVariableMap& mod, FixedString const& key, UserVariablePrototype const& proto, UserVariable&& value)
 {
     if (value.Dirty) {
-        sync_.Sync(mod.ModuleUuid(), key, proto, &value);
+        sync_.Sync(mod.ModuleUuid(), key, proto, value);
     }
 
     mod.Set(key, proto, std::move(value));
@@ -960,48 +959,37 @@ CachedUserVariable::CachedUserVariable(lua_State* L, UserVariable const& v)
     }
 }
 
-CachedUserVariable::CachedUserVariable(lua_State* L, Ref const& v)
+std::optional<CachedUserVariable> CachedUserVariable::FromLua(lua_State* L, int index, FixedString const& key)
 {
-    if (v.Type() != RefType::Local) {
-        ERR("Tried to make cached user variable from non-local ref!");
-        Type = CachedUserVariableType::Null;
-        return;
-    }
-
-    switch (lua_type(L, v.Index())) {
+    switch (lua_type(L, index)) {
     case LUA_TNIL:
-        Type = CachedUserVariableType::Null;
-        break;
+        return CachedUserVariable{};
 
     case LUA_TBOOLEAN:
-        Type = CachedUserVariableType::Boolean;
-        Value = get<bool>(L, v.Index());
-        break;
+        return CachedUserVariable(get<bool>(L, index));
         
     case LUA_TNUMBER:
-        if (lua_isinteger(L, v.Index())) {
-            Type = CachedUserVariableType::Int64;
-            Value = get<int64_t>(L, v.Index());
+        if (lua_isinteger(L, index)) {
+            return CachedUserVariable(get<int64_t>(L, index));
         } else {
-            Type = CachedUserVariableType::Double;
-            Value = get<double>(L, v.Index());
+            return CachedUserVariable(get<double>(L, index));
         }
-        break;
 
     case LUA_TSTRING:
-        Type = CachedUserVariableType::String;
-        Value = get<FixedString>(L, v.Index());
-        break;
+        return CachedUserVariable(get<FixedString>(L, index));
 
     case LUA_TTABLE:
-        Type = CachedUserVariableType::Reference;
-        Value = RegistryEntry(L, v);
-        break;
+    {
+        CachedUserVariable var;
+        var.Type = CachedUserVariableType::Reference;
+        var.Value = RegistryEntry(L, index);
+        return var;
+    }
 
     default:
-        Type = CachedUserVariableType::Null;
-        ERR("Tried to make cached user variable from unsupported type '%s'!", GetDebugName(L, v.Index()));
-        break;
+        // Only an explicit nil should remove a previously valid value.
+        ERR("Cannot assign unsupported type '%s' to variable '%s'; keeping its previous value", GetDebugName(L, index), key.GetString());
+        return {};
     }
 }
 
@@ -1281,14 +1269,19 @@ void CachedUserVariableManager::Set(lua_State* L, EntityHandle entity, FixedStri
     Set(L, entity, key, *proto, std::move(var));
 }
 
-void CachedUserVariableManager::MoveToGlobal(lua_State* L, EntityHandle entity, FixedString const& key, UserVariablePrototype const& proto, CachedUserVariable& var)
+void CachedUserVariableManager::MoveToGlobal(lua_State* L, EntityHandle entity, FixedString const& key, UserVariablePrototype const& proto, CachedUserVariable& var, bool deferIfMissing)
 {
     auto uuid = global_.EntityToGuid(entity);
     if (!uuid) {
+        // PutCache queued this write. A newly created entity may get its
+        // UUID before Flush. Keep Dirty set until that single retry.
+        if (deferIfMissing) return;
         OsiError("Setting user variable on entity '" << entity << "' that has no Guid! Changes will not be synced to the client and will be lost on save!");
         return;
     }
 
+    // Serialization failures should not cause a second attempt.
+    if (deferIfMissing) var.Dirty = false;
     auto userVar = var.ToUserVariable(L);
     if (!userVar) {
         ERR("User variable '%s' of entity %s can't be saved; keeping its last valid value", key.GetString(), uuid.ToString().c_str());
@@ -1307,8 +1300,7 @@ void CachedUserVariableManager::Set(lua_State* L, EntityHandle entity, FixedStri
 
         if (cachedVar->Dirty && proto.NeedsSyncFor(contextType_) && proto.Has(UserVariableFlags::SyncOnWrite)) {
             USER_VAR_DBG("Set global var %016llx/%s", entity.Handle, key.GetString());
-            cachedVar->Dirty = false;
-            MoveToGlobal(L, entity, key, proto, *cachedVar);
+            MoveToGlobal(L, entity, key, proto, *cachedVar, true);
         }
     } else {
         USER_VAR_DBG("Set global var %016llx/%s", entity.Handle, key.GetString());
@@ -1342,6 +1334,13 @@ void CachedUserVariableManager::Flush()
             auto var = GetFromCache(req.Entity, req.Variable, entityGuid);
             if (var && var->Dirty) {
                 USER_VAR_DBG("Flush cached var %016llx/%s", req.Entity.Handle, req.Variable.GetString());
+                if (!entityGuid) {
+                    // The entity may have acquired a UUID since the write. Resolve it
+                    // again, just as for uncached writes, never saving under Guid::Null.
+                    var->Dirty = false;
+                    MoveToGlobal(lua->GetState(), req.Entity, req.Variable, req.Proto, *var);
+                    continue;
+                }
                 auto userVar = var->ToUserVariable(lua->GetState());
                 var->Dirty = false;
                 if (userVar) {

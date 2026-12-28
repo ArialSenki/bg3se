@@ -85,13 +85,14 @@ Array<EntityHandle> GetAllEntitiesWithComponent(lua_State* L, ExtComponentType c
     OPTICK_EVENT();
     auto& ecs = State::FromLua(L)->GetEntitySystemHelpers();
     auto componentType = ecs.GetComponentIndex(component);
-    if (!componentType) return {};
+    if (!componentType || !ecs.HasEntityWorld()) return {};
 
     Array<EntityHandle> entities;
-    auto world = State::FromLua(L)->GetEntitySystemHelpers().GetEntityWorld();
+    auto world = ecs.GetEntityWorld();
 
     auto const& meta = ecs.GetComponentMeta(component);
-    if (meta.SingleComponentQuery != ecs::UndefinedQuery) {
+    if (meta.SingleComponentQuery != ecs::UndefinedQuery
+        && (unsigned)meta.SingleComponentQuery < world->Queries.Queries.size()) {
         auto& query = world->Queries.Queries[(unsigned)meta.SingleComponentQuery];
         if (ecs::IsOneFrame(*componentType)) {
             for (auto const& storage : query.EntityStorages.values()) {

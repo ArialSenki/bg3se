@@ -239,7 +239,7 @@ struct Object : public Noncopyable<Object>
     std::optional<Array<FunctorGroup>*> GetFunctors(StatModifierCache const& attribute);
     std::optional<Array<RollCondition> const*> GetRollConditions(StatModifierCache const& attribute) const;
     std::optional<Array<RollCondition>*> GetRollConditions(StatModifierCache const& attribute);
-    std::optional<StringView> GetConditions(StatModifierCache const& attribute) const;
+    std::optional<STDString> GetConditions(StatModifierCache const& attribute) const;
 
     bool SetString(StatModifierCache const& attribute, const char* value);
     bool SetFixedString(StatModifierCache const& attribute, FixedString const& value);

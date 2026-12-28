@@ -1,0 +1,25 @@
+-- Run on the client after ImGui has initialized, once on DX11 and once on Vulkan.
+local window = Ext.IMGUI.NewWindow("BG3SE_Test_ImGui")
+local ok, message = pcall(function()
+    local button = window:AddButton("Tooltip test")
+    local first = button:Tooltip()
+    assert(first == button:Tooltip(), "A live tooltip should be reused")
+    first:Destroy()
+    local replacement = button:Tooltip()
+    assert(first ~= replacement, "Tooltip returned a destroyed object")
+    assert(replacement:AddText("Recreated"))
+    assert(replacement == button:Tooltip())
+
+    -- Release the last widget while the list is persistent. Reclamation must
+    -- wait until the end of the update, even after repeated MakeTransient calls.
+    local draw = window:AddCustomDraw()
+    local list = draw:CreateDrawList()
+    list:MakePersistent()
+    draw:Destroy()
+    list:MakeTransient()
+    list:MakeTransient()
+    list:Clear()
+end)
+window:Destroy()
+assert(ok, message)
+print("ImGui regression checks passed")

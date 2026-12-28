@@ -104,12 +104,17 @@ function ModEventManager:RegisterEvent(mod, event)
         self.Mods[mod] = self:CreateModEvents(mod)
     end
 
-    if self.Mods[mod].Events[event] ~= nil then
+    -- A listener may already hold a reference before the owner bootstraps.
+    local events = self.Mods[mod].Events
+    local entry = events[event]
+    if entry and entry.Registered then
         Ext.Log.PrintWarning("Tried to register mod event '" .. mod .. '.' .. event .. "' twice")
         return
     end
 
-    self.Mods[mod].Events[event] = ModEvent:New(mod, event)
+    entry = entry or ModEvent:New(mod, event)
+    entry.Registered = true
+    events[event] = entry
 end
 
 

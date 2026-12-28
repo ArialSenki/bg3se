@@ -67,11 +67,11 @@ TimerManager::TimerManager(State& state, lua::DeferredLuaDelegateQueue& queue, u
 
 TimerHandle TimerManager::Add(float delta, Ref callback, float repeat)
 {
-    uint32_t id;
+    uint64_t id;
     auto timer = ephemeralTimers_.Add(id);
     timer->Start(lastUpdate_ + delta, repeat);
     timer->Callback = LuaDelegate<void(TimerHandle)>(state_.GetState(), callback);
-    timer->Handle = TimerHandle{ (uint64_t)id | handleFlags_ };
+    timer->Handle = TimerHandle{ PackId(id) | handleFlags_ };
 
     QueueTimer(*timer);
     return timer->Handle;
@@ -79,12 +79,12 @@ TimerHandle TimerManager::Add(float delta, Ref callback, float repeat)
 
 TimerHandle TimerManager::AddPersistent(float delta, FixedString const& callback, StringView argsJson, float repeat)
 {
-    uint32_t id;
+    uint64_t id;
     auto timer = persistentTimers_.Add(id);
     timer->Start(lastUpdate_ + delta, repeat);
     timer->Callback = callback;
     timer->ArgsJson = argsJson;
-    timer->Handle = TimerHandle{ (uint64_t)id | handleFlags_ | PersistentFlag };
+    timer->Handle = TimerHandle{ PackId(id) | handleFlags_ | PersistentFlag };
 
     QueueTimer(*timer);
     return timer->Handle;
@@ -92,10 +92,10 @@ TimerHandle TimerManager::AddPersistent(float delta, FixedString const& callback
 
 TimerHandle TimerManager::RestorePersistent(PersistentTimer const& t)
 {
-    uint32_t id;
+    uint64_t id;
     auto timer = persistentTimers_.Add(id);
     *timer = t;
-    timer->Handle = TimerHandle{ (uint64_t)id | handleFlags_ | PersistentFlag };
+    timer->Handle = TimerHandle{ PackId(id) | handleFlags_ | PersistentFlag };
     timer->UnfreezeAfterRestore(lastUpdate_);
 
     if (!timer->Paused) {
@@ -112,19 +112,23 @@ void TimerManager::RegisterPersistentCallback(FixedString const& name, Ref callb
 
 TimerManager::BaseTimer* TimerManager::Find(TimerHandle handle)
 {
+    if (handle >> 53) return nullptr;
     if (handle & PersistentFlag) {
-        return persistentTimers_.Find((uint32_t)handle);
+        return persistentTimers_.Find(PoolId(handle));
     } else {
-        return ephemeralTimers_.Find((uint32_t)handle);
+        return ephemeralTimers_.Find(PoolId(handle));
     }
 }
 
 bool TimerManager::Cancel(TimerHandle handle)
 {
+    auto timer = Find(handle);
+    if (!timer) return false;
+    if (!timer->Paused) ++invalidated_;
     if (handle & PersistentFlag) {
-        return persistentTimers_.Free((uint32_t)handle);
+        return persistentTimers_.Free(PoolId(handle));
     } else {
-        return ephemeralTimers_.Free((uint32_t)handle);
+        return ephemeralTimers_.Free(PoolId(handle));
     }
 }
 
@@ -135,6 +139,7 @@ bool TimerManager::Pause(TimerHandle handle)
     if (timer) {
         if (!timer->Paused) {
             timer->Pause(lastUpdate_);
+            ++invalidated_;
         }
         return true;
     } else {
@@ -166,6 +171,7 @@ bool TimerManager::IsPaused(TimerHandle handle)
 void TimerManager::OffsetTimers(double time)
 {
     queue_ = {};
+    invalidated_ = 0;
 
     auto offset = [&](BaseTimer& timer) {
         if (!timer.Paused) {
@@ -192,6 +198,12 @@ void TimerManager::Update(double time)
         // (eg. while loading scripts) were started at time 0
         updated_ = true;
         OffsetTimers(time);
+    }
+
+    // Long delays can leave cancelled or paused entries in the heap for
+    // hours. Rebuild only after substantial churn, never inside a callback.
+    if (invalidated_ >= 128 && invalidated_ > queue_.size() / 2) {
+        OffsetTimers(0.0);
     }
 
     lastUpdate_ = time;
@@ -221,7 +233,7 @@ void TimerManager::Update(double time)
 void TimerManager::FireTimer(TimerQueueEntry const& entry)
 {
     if (entry.Handle & PersistentFlag) {
-        auto timer = persistentTimers_.Find((uint32_t)entry.Handle);
+        auto timer = persistentTimers_.Find(PoolId(entry.Handle));
         if (timer != nullptr && entry.Matches(*timer)) {
             auto callback = persistentCallbacks_.try_get(timer->Callback);
             if (callback) {
@@ -238,12 +250,16 @@ void TimerManager::FireTimer(TimerQueueEntry const& entry)
             }
             
             RepeatOrReleaseTimer(*timer);
+        } else if (invalidated_ > 0) {
+            --invalidated_;
         }
     } else {
-        auto timer = ephemeralTimers_.Find((uint32_t)entry.Handle);
+        auto timer = ephemeralTimers_.Find(PoolId(entry.Handle));
         if (timer != nullptr && entry.Matches(*timer)) {
             eventQueue_.CallTagged(entry.Handle, timer->Callback, entry.Handle);
             RepeatOrReleaseTimer(*timer);
+        } else if (invalidated_ > 0) {
+            --invalidated_;
         }
     }
 }
@@ -254,16 +270,16 @@ void TimerManager::RepeatOrReleaseTimer(BaseTimer& timer)
         timer.Time += timer.Repeat;
         // We try to avoid timer drift if possible; if the timer fell significantly behind
         // (i.e. lag or repeat time < frame time), compensate by adjusting
-        // to the current game time.
+        // to the next interval. A frozen clock must not fire it again.
         if (timer.Time < lastUpdate_ - (2.0f * timer.Repeat)) {
-            timer.Time = lastUpdate_;
+            timer.Time = lastUpdate_ + timer.Repeat;
         }
         pendingRepeat_.push_back(timer.Handle);
     } else {
         if (timer.Handle & PersistentFlag) {
-            persistentTimers_.Free((uint32_t)timer.Handle);
+            persistentTimers_.Free(PoolId(timer.Handle));
         } else {
-            ephemeralTimers_.Free((uint32_t)timer.Handle);
+            ephemeralTimers_.Free(PoolId(timer.Handle));
         }
     }
 }
@@ -281,7 +297,7 @@ void TimerManager::QueueTimer(BaseTimer const& timer)
 void TimerManager::SavegameVisit(ObjectVisitor* visitor)
 {
     if (visitor->IsReading()) {
-        uint32_t numVars;
+        uint32_t numVars{ 0 };
         visitor->VisitCount(GFS.strTimer, &numVars);
 
         for (uint32_t i = 0; i < numVars; i++) {
@@ -293,17 +309,23 @@ void TimerManager::SavegameVisit(ObjectVisitor* visitor)
             }
         }
     } else {
-        uint32_t index{ 0 };
-        while (true) {
-            auto timer = persistentTimers_.Next(index);
-            if (timer == nullptr) break;
-
+        auto writeTimer = [&](PersistentTimer& timer) {
             if (visitor->EnterNode(GFS.strTimer, GFS.strEmpty)) {
-                auto saveTimer = *timer;
-                saveTimer.FreezeBeforeSave(lastUpdate_);
-                saveTimer.SavegameVisit(visitor);
+                timer.SavegameVisit(visitor);
                 visitor->ExitNode(GFS.strTimer);
             }
+        };
+
+        uint32_t index{ 0 };
+        while (auto timer = persistentTimers_.Next(index)) {
+            auto saveTimer = *timer;
+            saveTimer.FreezeBeforeSave(lastUpdate_);
+            writeTimer(saveTimer);
+        }
+
+        // A save can precede the first update after loading. These timers are already frozen.
+        for (auto timer : pendingRestore_) {
+            writeTimer(timer);
         }
     }
 }
@@ -319,7 +341,8 @@ TimerSystem::TimerSystem(State& state, ContextType context)
 void TimerSystem::Update(double time)
 {
     OPTICK_EVENT();
-    realtime_.Update(time);
+    auto now = std::chrono::steady_clock::now().time_since_epoch();
+    realtime_.Update(std::chrono::duration<double>(now).count());
     game_.Update(time);
     eventQueue_.Flush();
 }

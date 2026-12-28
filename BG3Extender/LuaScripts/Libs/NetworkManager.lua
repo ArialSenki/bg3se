@@ -35,15 +35,18 @@ end
 
 --- @param channel NetChannel
 function NetworkManager:RegisterChannel(channel)
-    if self.Channels[channel.Module] == nil then
-        self.Channels[channel.Module] = {}
+    -- The engine emits lowercase GUIDs even when a mod registers an
+    -- uppercase UUID. Preserve the public Module value and channel spelling.
+    local key = string.lower(channel.Module)
+    if self.Channels[key] == nil then
+        self.Channels[key] = {}
     end
 
-    if self.Channels[channel.Module][channel.Channel] ~= nil then
+    if self.Channels[key][channel.Channel] ~= nil then
         error("Channel '" .. channel.Channel .. "' for module " .. channel.Module .. " already registered")
     end
 
-    self.Channels[channel.Module][channel.Channel] = channel
+    self.Channels[key][channel.Channel] = channel
 end
 
 
@@ -60,12 +63,13 @@ function NetworkManager:MessageReceived(e)
         error("Mod message event dispatched without a module")
     end
 
-    if not self.Channels[e.Module] or not self.Channels[e.Module][e.Channel] then
+    local channels = self.Channels[string.lower(e.Module)]
+    if not channels or not channels[e.Channel] then
         Ext.Log.PrintWarning("Net message received for module " .. e.Module .. ", channel " .. e.Channel .. ", but no such channel was registered!")
         return
     end
 
-    local channel = self.Channels[e.Module][e.Channel]
+    local channel = channels[e.Channel]
     channel:OnMessage(e)
 end
 

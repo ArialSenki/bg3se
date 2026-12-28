@@ -38,7 +38,6 @@ struct StatStructureCacheData
 {
     Array<GameUniquePtr<StatModifierListCache>> Modifiers;
     Array<GameUniquePtr<StatEnumerationCache>> Enumerations;
-    HashMap<STDString, int32_t> ConditionToIndex;
 };
 
 struct StatValuePools
@@ -61,13 +60,14 @@ struct StatValuePools
     HashMap<uint32_t, int32_t> Floats;
     HashMap<Guid, int32_t> Guids;
     HashMap<TranslatedString, int32_t> TranslatedStrings;
+    HashMap<STDString, int32_t> ConditionToIndex;
+    uint32_t IndexedConditions{ 0 };
 };
 
 class StatStructureCache
 {
 public:
     StatModifierCache const* GetCachedAttribute(uint32_t modifierListIndex, FixedString const& attribute);
-    std::optional<int32_t> GetCachedCondition(STDString const& condition);
     void Invalidate();
     void OnStatsLoaded();
 

@@ -170,7 +170,7 @@ struct ConditionId
 {
     int32_t Id{ -1 };
 
-    STDString* Get() const;
+    std::optional<STDString> Get() const;
 };
 
 END_NS()

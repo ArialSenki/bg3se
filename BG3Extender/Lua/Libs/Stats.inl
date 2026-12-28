@@ -450,18 +450,6 @@ InterruptPrototype* GetCachedInterrupt(lua_State * L, FixedString name)
     return (*manager)->Interrupts.try_get(name);
 }
 
-bool CopyStats(Object* obj, FixedString const& copyFrom)
-{
-    auto stats = GetStaticSymbols().GetStats();
-    auto copyFromObject = stats->Objects.GetByName(copyFrom);
-    if (copyFromObject == nullptr) {
-        OsiError("Cannot copy stats from nonexistent object: " << copyFrom);
-        return false;
-    }
-
-    return obj->CopyFrom(copyFromObject);
-}
-
 /// <summary>
 /// Creates a new stats entry. 
 /// If a stat object with the same name already exists, the specified modifier type is invalid or the specified template doesn't exist, the function returns `nil`.
@@ -499,18 +487,21 @@ Object* Create(lua_State * L, FixedString const& statName, FixedString const& mo
     }
 
     auto stats = GetStaticSymbols().GetStats();
-    auto object = stats->CreateObject(statName, modifierList);
-    if (!object) {
+    if (!stats) {
+        OsiError("RPGStats not available");
         return nullptr;
     }
 
+    Object* source{ nullptr };
     if (copyFromTemplate) {
-        if (!CopyStats(*object, *copyFromTemplate)) {
+        source = stats->Objects.GetByName(*copyFromTemplate);
+        if (!source) {
+            OsiError("Cannot copy stats from nonexistent object: " << *copyFromTemplate);
             return nullptr;
         }
     }
 
-    return *object;
+    return stats->CreateObject(statName, modifierList, source).value_or(nullptr);
 }
 
 /// <summary>

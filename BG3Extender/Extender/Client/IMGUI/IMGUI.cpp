@@ -455,7 +455,7 @@ void StyledRenderable::SetStyleColor(GuiColor color, glm::vec4 value)
 
 lua::ImguiHandle StyledRenderable::Tooltip()
 {
-    if (tooltip_) return tooltip_;
+    if (tooltip_ && Manager->GetRenderable(tooltip_.Handle)) return tooltip_;
 
     auto tooltip = Manager->CreateRenderable<extui::Tooltip>();
     tooltip->Owner = Handle;
