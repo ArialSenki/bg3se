@@ -375,52 +375,62 @@ private:
 
     void BindSwapChain(IDXGISwapChain1* newSwapChain, DXGI_SWAP_CHAIN_DESC1 const* pDesc, bool deferred)
     {
-        initializeOnPresent_ = deferred;
-
         auto present = (*(void***)newSwapChain)[8];
         auto resizeBuffers = (*(void***)newSwapChain)[13];
+        if (!present || !resizeBuffers) return;
 
-        auto resolvedPresent = ResolveFunctionTrampoline(present);
-        auto resolvedResizeBuffers = ResolveFunctionTrampoline(resizeBuffers);
-
-        // Keep track of the actual functions currently hooked.
-        // A DX11 -> DX12 FG layer may replace the game-facing swap chain with
-        // a wrapper whose Present/ResizeBuffers vtable differs from the native
-        // D3D11 swap chain.
-        static void* presentHookTarget{ nullptr };
-        static void* resizeBuffersHookTarget{ nullptr };
-
-        bool needsRebind =
-            !DXGISwapChainPresentHook_.IsWrapped()
+        // Compare the vtable entries before resolving jumps. Installed detours
+        // can turn the first instruction into a jump to our own hook.
+        if (!DXGISwapChainPresentHook_.IsWrapped()
             || !DXGISwapChainResizeBuffersHook_.IsWrapped()
-            || presentHookTarget != resolvedPresent
-            || resizeBuffersHookTarget != resolvedResizeBuffers;
+            || presentEntry_ != present || resizeBuffersEntry_ != resizeBuffers) {
+            // Complete the detach before reusing the wrapper's trampoline storage.
+            if (DXGISwapChainPresentHook_.IsWrapped() || DXGISwapChainResizeBuffersHook_.IsWrapped()) {
+                if (DetourTransactionBegin() != NO_ERROR) return;
+                if (DetourUpdateThread(GetCurrentThread()) != NO_ERROR
+                    || !DXGISwapChainPresentHook_.StageDetach()
+                    || !DXGISwapChainResizeBuffersHook_.StageDetach()) {
+                    DetourTransactionAbort();
+                    ERR("DX11: failed to detach previous swap chain hooks");
+                    return;
+                }
+                if (DetourTransactionCommit() != NO_ERROR) {
+                    ERR("DX11: failed to commit swap chain detach");
+                    return;
+                }
 
-        if (needsRebind) {
-            IMGUI_DEBUG(
-                "Binding DX11 ImGui to swap chain %p (Present %p, ResizeBuffers %p)",
-                newSwapChain, present, resizeBuffers);
-
-            DetourTransactionBegin();
-            DetourUpdateThread(GetCurrentThread());
-
-            if (DXGISwapChainPresentHook_.IsWrapped()) {
-                DXGISwapChainPresentHook_.Unwrap();
+                DXGISwapChainPresentHook_.ResetAfterDetach();
+                DXGISwapChainResizeBuffersHook_.ResetAfterDetach();
+                presentEntry_ = nullptr;
+                resizeBuffersEntry_ = nullptr;
+                swapChain_ = nullptr;
+                initializeOnPresent_ = false;
             }
 
-            if (DXGISwapChainResizeBuffersHook_.IsWrapped()) {
-                DXGISwapChainResizeBuffersHook_.Unwrap();
+            if (DetourTransactionBegin() != NO_ERROR) return;
+            if (DetourUpdateThread(GetCurrentThread()) != NO_ERROR) {
+                DetourTransactionAbort();
+                return;
             }
 
-            DXGISwapChainPresentHook_.Wrap(resolvedPresent);
-            DXGISwapChainResizeBuffersHook_.Wrap(resolvedResizeBuffers);
+            DXGISwapChainPresentHook_.Wrap(ResolveFunctionTrampoline(present));
+            DXGISwapChainResizeBuffersHook_.Wrap(ResolveFunctionTrampoline(resizeBuffers));
+            auto const ready = DXGISwapChainPresentHook_.IsWrapped() && DXGISwapChainResizeBuffersHook_.IsWrapped();
+            if (!ready) DetourTransactionAbort();
+            if (!ready || DetourTransactionCommit() != NO_ERROR) {
+                // Detours rolls back a failed commit. Discard provisional
+                // trampolines so that the next chain can retry the attach.
+                DXGISwapChainPresentHook_.ResetAfterDetach();
+                DXGISwapChainResizeBuffersHook_.ResetAfterDetach();
+                ERR("DX11: failed to bind swap chain hooks");
+                return;
+            }
 
-            DetourTransactionCommit();
-
-            presentHookTarget = resolvedPresent;
-            resizeBuffersHookTarget = resolvedResizeBuffers;
+            presentEntry_ = present;
+            resizeBuffersEntry_ = resizeBuffers;
         }
 
+        initializeOnPresent_ = deferred;
         swapChain_ = newSwapChain;
         width_ = pDesc->Width;
         height_ = pDesc->Height;
@@ -493,6 +503,8 @@ private:
     IDXGIAdapter* adapter_{ nullptr };
     ID3D11DeviceContext* context_{ nullptr };
     ID3D11Device* device_{ nullptr };
+    void* presentEntry_{ nullptr };
+    void* resizeBuffersEntry_{ nullptr };
     bool initializeOnPresent_{ false };
     IDXGISwapChain* swapChain_{ nullptr };
 
