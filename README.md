@@ -1,12 +1,14 @@
 # BG3 Script Extender · Unofficial fork
 
-> **34-fork.5-rc6 is under review.** Back up your profile and DLLs and use a separate save. See the [changes](CHANGELOG.md) and [test instructions](Tests/README.md).
+[English](README.md) · [Español](README.es.md)
 
-**[Download 34-fork.4](https://github.com/ArialSenki/bg3se/releases/download/34-fork.4/BG3SE-Unofficial-Fork-34-fork.4.zip)** · [Install](#download-and-install) · [Release history](HISTORY.md) · [Get help](#troubleshooting-this-fork)
+**[Download 34-fork.5-rc6 · Under review](https://github.com/ArialSenki/bg3se/releases/tag/34-fork.5-rc6)** · [Install](#download-and-install) · [Release history](HISTORY.md) · [Get help](#troubleshooting-this-fork)
 
 I maintain this unofficial fork of [Norbyte’s Script Extender](https://github.com/Norbyte/bg3se) for Baldur’s Gate 3. It uses a local loader, works with mod managers and keeps crash reports on your PC. **All credit for the original Script Extender goes to Norbyte.** This fork is based on SE v34 at [`2aee1edc`](https://github.com/Norbyte/bg3se/commit/2aee1edcb5741b63b948a39f5f14e3f64d07b084).
 
-[34-fork.4](https://github.com/ArialSenki/bg3se/releases/tag/34-fork.4) supersedes RC1. It fixes a freeze with Chains Be Gone and improves collection handling, drag and drop, texture caching and local crash reports. [Full changelog](CHANGELOG.md)
+**RC6 is the main download and is still under review.** It improves Vulkan device selection, virtual texture loading and Lua callbacks. It also lets a repeated assignment succeed after an entity gains a GUID. Full sessions, saving and reloading, and multiplayer still need testing. [Detailed changelog](CHANGELOG.md)
+
+Back up your profile and both DLLs and use a separate save. For an ongoing campaign, [34-fork.4](https://github.com/ArialSenki/bg3se/releases/tag/34-fork.4) is still available. To roll back, restore both older DLLs together.
 
 > **Windows says 34-fork.2?** Four builds share that label, including 34-fork.4. [Check both files](VERSIONS.md) before you replace anything.
 
@@ -33,8 +35,8 @@ Related upstream reports addressed by the fork include 248, 339, 408, 482, 509, 
 ## Download and install
 
 1. Close the game. Back up your game profile, saves, JSON settings and any existing loader. Disable any other Script Extender installation.
-2. Get the [34-fork.4 ZIP](https://github.com/ArialSenki/bg3se/releases/tag/34-fork.4) or the matching [Nexus Mods file](https://www.nexusmods.com/baldursgate3/mods/27294?tab=files). Pick the mod archive under **Assets**. GitHub’s source archives are for building.
-3. For manual installation, copy `bin\DWrite.dll` and `bin\BG3ScriptExtender.dll` into `Baldurs Gate 3\bin`. With MO2 Revamped, install the archive as a `Root/bin` mod. Use one method at a time.
+2. Get the [34-fork.5-rc6 ZIP](https://github.com/ArialSenki/bg3se/releases/tag/34-fork.5-rc6) or the matching [Nexus Mods file](https://www.nexusmods.com/baldursgate3/mods/27294?tab=files). Pick the mod archive under **Assets**. GitHub’s source archives are for building.
+3. For manual installation, copy `bin\DWrite.dll` and `bin\BG3ScriptExtender.dll` into `Baldurs Gate 3\bin`. With MO2 Revamped, install the GitHub ZIP ending in `-MO2.zip` as a `Root/bin` mod. Use one method at a time.
 4. When updating, replace both DLLs together and keep your [JSON settings](#configuration). If you use Camera Unleashed, see the note about Mazzle’s DLL [above](#what-is-different).
 
 **To remove the fork**, disable its entry in your mod manager or remove the two files you installed manually. Restore the loader you backed up if another mod needs it. For the official extender, follow [Norbyte’s instructions](https://www.nexusmods.com/baldursgate3/mods/2172). Check the requirements of your save’s mods before loading it with a different extender.

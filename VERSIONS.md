@@ -1,6 +1,6 @@
 # Which build do I have?
 
-[Install 34-fork.4](README.md#download-and-install) · [Version history](HISTORY.md)
+[Install 34-fork.5-rc6 · Under review](README.md#download-and-install) · [Version history](HISTORY.md)
 
 The Windows DLLs from **34-fork.2**, **34-fork.3**, **34-fork.4-rc1** and **34-fork.4** all show **34-fork.2** in the Product version field. Their file versions are also shared. A [resource correction](https://github.com/ArialSenki/bg3se/commit/a88f7c7116fa7ae9342e8dacf7a778107caf1301) on `unofficial-fork` updates the two labels in source. The published ZIPs keep their original bytes.
 
@@ -15,6 +15,24 @@ Get-FileHash -Algorithm SHA256 -LiteralPath .\DWrite.dll, .\BG3ScriptExtender.dl
 Use the pair from one ZIP. A mixed installation, a different distribution or a local build can give you a different result. Back up your settings and replace both files together if you need to reinstall. The hashes below are for the DLLs inside the ZIP.
 
 ## GitHub archives
+
+### [34-fork.5-rc6](https://github.com/ArialSenki/bg3se/releases/tag/34-fork.5-rc6)
+
+Both archives contain the same DLLs. Check `bin` in the manual ZIP or `Root/bin` in the MO2 Revamped ZIP.
+
+```text
+9235CA78CBE47B10CA5A29F1940BF546B5E598203BA258D5B6C237970145DE14  DWrite.dll
+11B9654B81F9529A485073C4694582A62F594254ECA10ABC17C13A08138FB41F  BG3ScriptExtender.dll
+```
+
+### [34-fork.5-rc1](https://github.com/ArialSenki/bg3se/releases/tag/34-fork.5-rc1)
+
+Both archives contain the same DLLs. Check `bin` in the manual ZIP or `Root/bin` in the MO2 Revamped ZIP.
+
+```text
+59E41D9749424A39570569730EC154686964E549CF73ABB560E799194E91F0C3  DWrite.dll
+E867E81F468C1CDC0725341D02AA3B13E3FA33EB4322CA4EF03057F18C421663  BG3ScriptExtender.dll
+```
 
 ### [34-fork.4](https://github.com/ArialSenki/bg3se/releases/tag/34-fork.4)
 

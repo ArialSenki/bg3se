@@ -12,7 +12,7 @@ Windows x64 release candidate under review. Install both DLLs together and back 
 
 ## 34-fork.5-rc5
 
-Local Windows x64 release candidate under review. Install both DLLs together.
+Intermediate Windows x64 build. Install both DLLs together.
 
 - Capture Vulkan queue family, count and flags at device creation, including early startup. Only query unflagged graphics queues requested by the game. Wait until presentation to choose the matching queue and create the command pool.
 - Skip the overlay when presentation does not use a verified graphics queue or the startup information is missing. Leave the game presentation path intact. Older loaders can transfer their legacy state but do not supply the new Vulkan queue information.
@@ -81,7 +81,7 @@ This Windows x64 release candidate targets SE v34. Use a disposable save and kee
 - Use separate Vulkan image and sampler descriptors. Handle swapchain replacements, partial initialization and failed overlay submissions without overwriting the game's presentation data.
 - Recreate destroyed tooltips and reclaim unreferenced drawing lists when they become transient.
 
-The [in-game regression checks](Tests/README.md) are separate from the built-in Lua bundle. This build still needs testing in BG3 on DX11 and Vulkan.
+The [in-game regression checks](https://github.com/ArialSenki/bg3se/blob/34-fork.5-rc1/Tests/README.md) are separate from the built-in Lua bundle. Startup and menu scripts passed on DX11 and Vulkan. Full sessions, saving and reloading, and multiplayer still need testing.
 
 ## 34-fork.4
 
