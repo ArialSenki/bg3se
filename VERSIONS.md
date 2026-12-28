@@ -1,6 +1,6 @@
 # Which build do I have?
 
-[Install 34-fork.4](README.md#download-and-install) · [Version history](HISTORY.md)
+[Install 34-fork.5-rc1 · Under review](README.md#download-and-install) · [Version history](HISTORY.md)
 
 The Windows DLLs from **34-fork.2**, **34-fork.3**, **34-fork.4-rc1** and **34-fork.4** all show **34-fork.2** in the Product version field. Their file versions are also shared. A [resource correction](https://github.com/ArialSenki/bg3se/commit/a88f7c7116fa7ae9342e8dacf7a778107caf1301) on `unofficial-fork` updates the two labels in source. The published ZIPs keep their original bytes.
 

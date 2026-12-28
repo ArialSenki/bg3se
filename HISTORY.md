@@ -6,14 +6,14 @@ I’ve grouped each release with its original Nexus upload and the corresponding
 
 ## BG3 Script Extender · Unofficial fork
 
-**[Download 34-fork.4](https://github.com/ArialSenki/bg3se/releases/tag/34-fork.4)** · [Check both DLLs](VERSIONS.md) · [Full changelog](CHANGELOG.md)
+**[Download 34-fork.5-rc1 · Under review](https://github.com/ArialSenki/bg3se/releases/tag/34-fork.5-rc1)** · [Check both DLLs](VERSIONS.md) · [Full changelog](CHANGELOG.md)
 
 [Nexus files](https://www.nexusmods.com/baldursgate3/mods/27294?tab=files) · [Original changelog](https://www.nexusmods.com/baldursgate3/mods/27294?tab=logs)
 
 | Version | Nexus Mods | GitHub download | Source | Notes |
 | --- | --- | --- | --- | --- |
-| `34-fork.5-rc1` | — | [2026-12-28](https://github.com/ArialSenki/bg3se/releases/tag/34-fork.5-rc1) | [Code](https://github.com/ArialSenki/bg3se/tree/34-fork.5-rc1) | Test build. Pick the manual or MO2 Revamped ZIP and use a separate save. |
-| `34-fork.4` | [2026-12-18](https://www.nexusmods.com/baldursgate3/mods/27294?tab=files) | [2026-12-18](https://github.com/ArialSenki/bg3se/releases/tag/34-fork.4) | [Code](https://github.com/ArialSenki/bg3se/tree/34-fork.4) | Recommended. Chains Be Gone, Noesis and local crash reports. |
+| `34-fork.5-rc1` | [2026-12-28](https://www.nexusmods.com/baldursgate3/mods/27294?tab=files) | [2026-12-28](https://github.com/ArialSenki/bg3se/releases/tag/34-fork.5-rc1) | [Code](https://github.com/ArialSenki/bg3se/tree/34-fork.5-rc1) | Main download, still under review. Pick the manual or MO2 Revamped ZIP and use a separate save. |
+| `34-fork.4` | [2026-12-18](https://www.nexusmods.com/baldursgate3/mods/27294?tab=files) | [2026-12-18](https://github.com/ArialSenki/bg3se/releases/tag/34-fork.4) | [Code](https://github.com/ArialSenki/bg3se/tree/34-fork.4) | Previous stable release. Chains Be Gone, Noesis and local crash reports. |
 | `34-fork.4-rc1` | [2026-12-18](https://www.nexusmods.com/baldursgate3/mods/27294?tab=files) | [2026-12-18](https://github.com/ArialSenki/bg3se/releases/tag/34-fork.4-rc1) | [Code](https://github.com/ArialSenki/bg3se/tree/34-fork.4-rc1) | Release candidate. Superseded by 34-fork.4. |
 | `34-fork.3` | [2026-12-17](https://www.nexusmods.com/baldursgate3/mods/27294?tab=files) | [2026-12-17](https://github.com/ArialSenki/bg3se/releases/tag/34-fork.3) | [Code](https://github.com/ArialSenki/bg3se/tree/34-fork.3) | Mod menus at startup and DX11 resizing. |
 | `34-fork.2` | [2026-12-13](https://www.nexusmods.com/baldursgate3/mods/27294?tab=files) | [2026-12-20](https://github.com/ArialSenki/bg3se/releases/tag/34-fork.2) | [Code](https://github.com/ArialSenki/bg3se/tree/34-fork.2) | Timers, mod data and menu reloads. |

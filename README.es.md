@@ -4,7 +4,7 @@
 
 Mantengo esta variante del [Script Extender de Norbyte](https://github.com/Norbyte/bg3se) para Baldur’s Gate 3. Carga las DLL desde tu equipo, funciona con gestores de mods y guarda los informes de fallos en tu PC.
 
-Para tu campaña habitual te recomiendo [34-fork.4](https://github.com/ArialSenki/bg3se/releases/tag/34-fork.4). Si quieres probar las correcciones de temporizadores, eventos de Lua y Vulkan, usa [34-fork.5-rc1](https://github.com/ArialSenki/bg3se/releases/tag/34-fork.5-rc1) con una partida aparte. He probado el arranque y los scripts del menú en DX11 y Vulkan. Aún falta probar sesiones completas, guardar y cargar partidas y el multijugador.
+**[Descargar 34-fork.5-rc1](https://github.com/ArialSenki/bg3se/releases/tag/34-fork.5-rc1) · Versión principal en revisión.** Esta RC corrige problemas con los temporizadores, los datos de mods, los eventos de Lua y la interfaz de Vulkan. Usa una partida aparte. Para tu campaña habitual sigue disponible [34-fork.4](https://github.com/ArialSenki/bg3se/releases/tag/34-fork.4). He probado el arranque y los scripts del menú en DX11 y Vulkan. Aún falta probar sesiones completas, guardar y cargar partidas y el multijugador.
 
 ## Cómo probar la RC en Windows x64
 
