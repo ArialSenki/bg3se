@@ -16,6 +16,15 @@ Use the pair from one ZIP. A mixed installation, a different distribution or a l
 
 ## GitHub archives
 
+### [34-fork.5-rc1](https://github.com/ArialSenki/bg3se/releases/tag/34-fork.5-rc1)
+
+Both archives contain the same DLLs. Check `bin` in the manual ZIP or `Root/bin` in the MO2 Revamped ZIP.
+
+```text
+59E41D9749424A39570569730EC154686964E549CF73ABB560E799194E91F0C3  DWrite.dll
+E867E81F468C1CDC0725341D02AA3B13E3FA33EB4322CA4EF03057F18C421663  BG3ScriptExtender.dll
+```
+
 ### [34-fork.4](https://github.com/ArialSenki/bg3se/releases/tag/34-fork.4)
 
 ```text

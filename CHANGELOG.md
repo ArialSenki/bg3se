@@ -1,5 +1,40 @@
 # Changelog
 
+## 34-fork.5-rc1
+
+This Windows x64 release candidate targets SE v34. Use a disposable save and keep a copy of the previous DLL pair.
+
+### Variables and diagnostics
+
+- Retry a cached SyncOnWrite update at the next flush if the entity did not yet have a UUID. A still-missing UUID produces a diagnostic. Serialization errors are reported once.
+- Preserve the original diagnostic when a network handler raises a Lua table as its error.
+
+### Timers and mod events
+
+- Extend the timer generation from 10 to 29 bits without moving the two kind flags. Drop stale heap entries on update after heavy cancellation or pause churn. Skip missed intervals after a large delay.
+- Keep a malformed stat header from redirecting edits into the previous entry. Resolve builtin imports independently of the active mod.
+- Unwind failed event dispatches, honor lower load-time profiler thresholds, and use case-insensitive UUID keys for channel lookup. Channel names remain case-sensitive.
+
+### Lua helpers
+
+- Keep commented directives inactive in Ext.Stats.LoadStatsFile and preserve a pending entry across comments.
+- Preserve zero returns and trailing nils in Ext.Require and both profiling helpers.
+- End profiling scopes on callback failures and capture event tracebacks before unwinding.
+- Keep log filters unchanged on invalid levels. Recognize early event subscriptions without reporting duplicate registration.
+- Run the standalone Lua 5.3 checks with `lua Tests/CoreLibs.lua` from the repository root.
+
+### Native fixes
+
+- Use the populated component list for single-component entity queries. Handle unavailable singleton queries and allow a failed system subscription to be retried.
+- Keep real-time timers independent of the game clock. Preserve pending persistent timers when saving again before the first update after loading.
+- Keep existing entity and mod variables on unsupported Lua assignments. Reserve deletion for explicit nil. Recheck a missing entity UUID before writing to the save.
+- Retry immediate variable updates if a message is unavailable. Coalesce pending writes by key and split batches before adding a large value.
+- Validate stat templates before registering a name. Copy condition text under the pool lock, check indices, support clearing rolls and bound flag positions.
+- Use separate Vulkan image and sampler descriptors. Handle swapchain replacements, partial initialization and failed overlay submissions without overwriting the game's presentation data.
+- Recreate destroyed tooltips and reclaim unreferenced drawing lists when they become transient.
+
+The [in-game regression checks](https://github.com/ArialSenki/bg3se/blob/34-fork.5-rc1/Tests/README.md) are separate from the built-in Lua bundle. Startup and menu scripts passed on DX11 and Vulkan. Full sessions, saving and reloading, and multiplayer still need testing.
+
 ## 34-fork.4
 
 - Keep the cached texture generation when moving images in ImGui.
