@@ -79,14 +79,14 @@ public:
             DEBUG("Vulkan: adopting startup instance (device %d, swapchain %d)", early.device != nullptr, early.chain != nullptr);
             BindInstance(static_cast<VkInstance>(early.instance));
             if (early.device) {
-                BindDevice(static_cast<VkPhysicalDevice>(early.physical), static_cast<VkDevice>(early.device));
+                BindDevice(static_cast<VkPhysicalDevice>(early.physical), static_cast<VkDevice>(early.device), early.queues);
                 if (early.chain && device_ == static_cast<VkDevice>(early.device)) {
                     VkSwapchainCreateInfoKHR info{};
                     info.imageExtent = { early.width, early.height };
                     info.imageArrayLayers = early.layers;
                     info.imageFormat = static_cast<VkFormat>(early.format);
                     swapChain_ = static_cast<VkSwapchainKHR>(early.chain);
-                    collectSwapChainInfo(&info);
+                    TrackSwapChain(info);
                 }
             }
         }
@@ -416,6 +416,7 @@ private:
         VkDevice* pDevice,
         VkResult result)
     {
+        if (result != VK_SUCCESS || !pDevice || !*pDevice || !pCreateInfo) return;
         IMGUI_DEBUG("vkCreateDevice flags=%x -> %p, %d", pCreateInfo->flags, *pDevice, result);
 
         for (uint32_t i = 0; i < pCreateInfo->queueCreateInfoCount; i++) {
@@ -431,12 +432,69 @@ private:
             IMGUI_DEBUG("Extension=%s", pCreateInfo->ppEnabledExtensionNames[i]);
         }
 
-        if (result != VK_SUCCESS) return;
-
-        BindDevice(physicalDevice, *pDevice);
+        GraphicsStartupQueues requests{};
+        requests.Capture(pCreateInfo);
+        BindDevice(physicalDevice, *pDevice, requests);
     }
 
-    void BindDevice(VkPhysicalDevice physicalDevice, VkDevice device)
+    struct GraphicsQueue
+    {
+        VkQueue handle;
+        uint32_t family;
+        uint32_t index;
+    };
+
+    static std::vector<GraphicsQueue> GetGraphicsQueues(VkPhysicalDevice physicalDevice,
+        VkDevice device, GraphicsStartupQueues const& requests)
+    {
+        std::vector<GraphicsQueue> queues;
+        if (!requests.count || requests.count > std::size(requests.entries)) return queues;
+
+        uint32_t numFamilies{ 0 };
+        vkGetPhysicalDeviceQueueFamilyProperties(physicalDevice, &numFamilies, nullptr);
+        if (!numFamilies) return queues;
+        std::vector<VkQueueFamilyProperties> families(numFamilies);
+        vkGetPhysicalDeviceQueueFamilyProperties(physicalDevice, &numFamilies, families.data());
+
+        for (unsigned i = 0; i < requests.count; i++) {
+            auto const& request = requests.entries[i];
+            DEBUG("Vulkan: device %p requested family %u count %u flags %x",
+                device, request.family, request.count, request.flags);
+            // vkGetDeviceQueue requires an explicitly created, unflagged queue.
+            if (request.flags || request.family >= numFamilies || !request.count) continue;
+            auto const& family = families[request.family];
+            if (!(family.queueFlags & VK_QUEUE_GRAPHICS_BIT) || request.count > family.queueCount) continue;
+            for (uint32_t index = 0; index < request.count; index++) {
+                VkQueue handle{ VK_NULL_HANDLE };
+                vkGetDeviceQueue(device, request.family, index, &handle);
+                if (handle) queues.push_back({ handle, request.family, index });
+            }
+        }
+        return queues;
+    }
+
+    bool SelectPresentQueue(VkQueue queue)
+    {
+        if (queue && renderQueue_ == queue) return true;
+        if (!renderQueue_ && queue) {
+            for (auto const& candidate : graphicsQueues_) {
+                if (candidate.handle != queue) continue;
+                queueFamily_ = candidate.family;
+                renderQueue_ = candidate.handle;
+                DEBUG("Vulkan: device %p presenting and drawing on queue %p family %u index %u",
+                    device_, queue, queueFamily_, candidate.index);
+                return true;
+            }
+        }
+        if (!warnedQueue_) {
+            WARN("Vulkan: skipping overlay for presentation on %p (device %p, render queue %p)",
+                queue, device_, renderQueue_);
+            warnedQueue_ = true;
+        }
+        return false;
+    }
+
+    void BindDevice(VkPhysicalDevice physicalDevice, VkDevice device, GraphicsStartupQueues const& requests)
     {
         std::lock_guard _(globalResourceLock_);
         auto createPipelineCache = reinterpret_cast<PFN_vkCreatePipelineCache>(vkGetDeviceProcAddr(device, "vkCreatePipelineCache"));
@@ -449,34 +507,22 @@ private:
         }
 
         // A second device created by an overlay must not take ownership of our resources.
-        if (device != device_) {
-            if (swapChain_ || !retiredPools_.empty()) return;
-            pipelineCache_ = VK_NULL_HANDLE;
-            renderQueue_ = VK_NULL_HANDLE;
+        if (device == device_ || swapChain_ || !retiredPools_.empty()) return;
+        auto queues = GetGraphicsQueues(physicalDevice, device, requests);
+        if (queues.empty()) {
+            WARN("Vulkan: no eligible graphics queue for device %p, skipping overlay", device);
+            return;
         }
+
+        graphicsQueues_ = std::move(queues);
+        pipelineCache_ = VK_NULL_HANDLE;
+        renderQueue_ = VK_NULL_HANDLE;
         physicalDevice_ = physicalDevice;
         device_ = device;
-        
-        uint32_t numFamilies;
-        vkGetPhysicalDeviceQueueFamilyProperties(physicalDevice_, &numFamilies, nullptr);
-        Array<VkQueueFamilyProperties> families;
-        families.resize(numFamilies);
-        vkGetPhysicalDeviceQueueFamilyProperties(physicalDevice_, &numFamilies, families.data());
-
-        uint32_t queueFamily{ 0 };
-        VkQueue queue{ nullptr };
-        for (auto const& family : families) {
-            if (family.queueFlags & VK_QUEUE_GRAPHICS_BIT) {
-                vkGetDeviceQueue(device_, queueFamily, 0, &queue);
-                queueFamily_ = queueFamily;
-                renderQueue_ = queue;
-                break;
-            }
-
-            queueFamily++;
-        }
-
-        IMGUI_DEBUG("Detected graphics queue family %d, %p", queueFamily, queue);
+        firstOverlayError_ = VK_SUCCESS;
+        firstPresentError_ = VK_SUCCESS;
+        warnedTimeout_ = false;
+        lostDevice_ = false;
 
         if (!CreatePipelineCacheHook_.IsWrapped()) {
             IMGUI_DEBUG("Hooking CreatePipelineCache()");
@@ -508,6 +554,7 @@ private:
         pipelineCache_ = VK_NULL_HANDLE;
         physicalDevice_ = VK_NULL_HANDLE;
         device_ = VK_NULL_HANDLE;
+        graphicsQueues_.clear();
         queueFamily_ = 0;
         renderQueue_ = VK_NULL_HANDLE;
     }
@@ -552,7 +599,7 @@ private:
             return;
         }
         swapChain_ = *pSwapchain;
-        collectSwapChainInfo(pCreateInfo);
+        TrackSwapChain(*pCreateInfo);
     }
 
     void vkDestroySwapchainKHRHooked(
@@ -575,7 +622,21 @@ private:
         swapChain_ = pendingSwapChain_;
         pendingSwapChain_ = VK_NULL_HANDLE;
         pipelineCache_ = VK_NULL_HANDLE;
-        if (swapChain_) collectSwapChainInfo(&pendingSwapInfo_);
+        renderQueue_ = VK_NULL_HANDLE;
+        if (swapChain_) TrackSwapChain(pendingSwapInfo_);
+    }
+
+    // Only the first presentation tells us which requested queue is in use.
+    // Copy scalar fields now, then create the command pool for that queue's family.
+    void TrackSwapChain(VkSwapchainCreateInfoKHR const& info)
+    {
+        activeSwapInfo_.imageExtent = info.imageExtent;
+        activeSwapInfo_.imageFormat = info.imageFormat;
+        activeSwapInfo_.imageArrayLayers = info.imageArrayLayers;
+        swapchain_.width_ = info.imageExtent.width;
+        swapchain_.height_ = info.imageExtent.height;
+        renderQueue_ = VK_NULL_HANDLE;
+        warnedQueue_ = false;
     }
 
     void releaseSwapChain(SwapchainInfo& swapchain)
@@ -755,10 +816,18 @@ private:
         }
     }
 
-    static bool CheckOverlayResult(VkResult result, char const* operation)
+    bool CheckOverlayResult(VkResult result, char const* operation)
     {
         if (result == VK_SUCCESS) return true;
-        ERR("[IMGUI] %s failed: %d, skipping overlay", operation, result);
+        if (result == VK_ERROR_DEVICE_LOST) lostDevice_ = true;
+        if (result < 0 && firstOverlayError_ == VK_SUCCESS) {
+            firstOverlayError_ = result;
+            ERR("Vulkan: first overlay error %d at %s (device %p queue %p family %u frame %d)",
+                result, operation, device_, renderQueue_, queueFamily_, frameNo_);
+        } else if (result > 0 && !warnedTimeout_) {
+            WARN("Vulkan: %s returned %d, skipping overlay", operation, result);
+            warnedTimeout_ = true;
+        }
         return false;
     }
 
@@ -890,17 +959,29 @@ private:
     VkResult vkQueuePresentKHRHooked(VkQueuePresentKHRHookType::BaseFuncType* next,
         VkQueue queue, VkPresentInfoKHR const* pPresentInfo)
     {
-        auto done = PreparePresent(pPresentInfo);
-        if (!done) return next(queue, pPresentInfo);
-
-        // Keep both the caller's structure and its (possibly empty) wait array untouched.
+        auto done = PreparePresent(queue, pPresentInfo);
+        // Keep the caller's structure and its wait array untouched.
         auto present = *pPresentInfo;
-        present.pWaitSemaphores = &done;
-        present.waitSemaphoreCount = 1;
-        return next(queue, &present);
+        if (done) {
+            present.pWaitSemaphores = &done;
+            present.waitSemaphoreCount = 1;
+        }
+        auto result = next(queue, done ? &present : pPresentInfo);
+        if (result < 0) {
+            std::lock_guard _(globalResourceLock_);
+            if (swapChain_ && present.swapchainCount == 1 && present.pSwapchains[0] == swapChain_) {
+                if (result == VK_ERROR_DEVICE_LOST) lostDevice_ = true;
+                if (firstPresentError_ == VK_SUCCESS) {
+                    firstPresentError_ = result;
+                    ERR("Vulkan: first presentation error %d (device %p queue %p frame %d overlay %d)",
+                        result, device_, queue, frameNo_, done != VK_NULL_HANDLE);
+                }
+            }
+        }
+        return result;
     }
 
-    VkSemaphore PreparePresent(VkPresentInfoKHR const* pPresentInfo)
+    VkSemaphore PreparePresent(VkQueue queue, VkPresentInfoKHR const* pPresentInfo)
     {
         std::lock_guard _(globalResourceLock_);
         if (pPresentInfo->swapchainCount != 1
@@ -912,6 +993,12 @@ private:
             frameNo_++;
             return VK_NULL_HANDLE;
         }
+
+        if (!swapChain_ || lostDevice_) return VK_NULL_HANDLE;
+        bool first = !renderQueue_;
+        if (!SelectPresentQueue(queue)) return VK_NULL_HANDLE;
+        if (first) collectSwapChainInfo(&activeSwapInfo_);
+        if (!swapchain_.commandPool_ || !swapchain_.renderPass_) return VK_NULL_HANDLE;
 
         if (!initialized_) {
             IMGUI_DEBUG("vkQueuePresentKHR: Render backend initialized yet");
@@ -950,6 +1037,13 @@ private:
     VkInstance instance_{ VK_NULL_HANDLE };
     VkPhysicalDevice physicalDevice_{ VK_NULL_HANDLE };
     VkDevice device_{ VK_NULL_HANDLE };
+    std::vector<GraphicsQueue> graphicsQueues_;
+    VkSwapchainCreateInfoKHR activeSwapInfo_{};
+    bool warnedQueue_{ false };
+    bool warnedTimeout_{ false };
+    bool lostDevice_{ false };
+    VkResult firstOverlayError_{ VK_SUCCESS };
+    VkResult firstPresentError_{ VK_SUCCESS };
     uint32_t queueFamily_{ 0 };
     VkQueue renderQueue_{ VK_NULL_HANDLE };
     VkSwapchainKHR swapChain_{ VK_NULL_HANDLE };
