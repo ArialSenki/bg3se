@@ -132,7 +132,7 @@ class GraphicsStartup
         }
     }
 
-    void Device(VkPhysicalDevice physical, VkDeviceCreateInfo const*, VkAllocationCallbacks const*, VkDevice* out, VkResult result)
+    void Device(VkPhysicalDevice physical, VkDeviceCreateInfo const* info, VkAllocationCallbacks const*, VkDevice* out, VkResult result)
     {
         if (result != VK_SUCCESS || !out) return;
         std::lock_guard lock(mutex_);
@@ -144,6 +144,7 @@ class GraphicsStartup
         if (!create || !destroy) return;
         state_.physical = physical;
         state_.device = *out;
+        state_.queues.Capture(info);
         if (chain_.IsWrapped()) return;
         if (!AttachStartupHooks([&] {
             chain_.Wrap(create);
@@ -153,6 +154,7 @@ class GraphicsStartup
         }, chain_, dropChain_)) {
             state_.physical = nullptr;
             state_.device = nullptr;
+            state_.queues = {};
         }
     }
 
@@ -177,7 +179,10 @@ class GraphicsStartup
     void DropDevice(VkDevice device, VkAllocationCallbacks const*)
     {
         std::lock_guard lock(mutex_);
-        if (device == state_.device) state_.device = state_.physical = state_.chain = nullptr;
+        if (device == state_.device) {
+            state_.device = state_.physical = state_.chain = nullptr;
+            state_.queues = {};
+        }
     }
 
     void DropInstance(VkInstance instance, VkAllocationCallbacks const*)
@@ -244,7 +249,9 @@ static GraphicsStartup graphicsStartup;
 
 extern "C" __declspec(dllexport) void SEUpdaterTakeGraphicsStartup(GraphicsStartupState* state, size_t size)
 {
-    if (state && size == sizeof(*state)) *state = graphicsStartup.Take();
+    if (!state || (size != sizeof(*state) && size != GraphicsStartupLegacySize)) return;
+    auto snapshot = graphicsStartup.Take();
+    std::memcpy(state, &snapshot, size);
 }
 
 END_SE()
