@@ -819,7 +819,13 @@ private:
     bool CheckOverlayResult(VkResult result, char const* operation)
     {
         if (result == VK_SUCCESS) return true;
-        if (result == VK_ERROR_DEVICE_LOST) lostDevice_ = true;
+        if (result == VK_ERROR_DEVICE_LOST && !lostDevice_) {
+            lostDevice_ = true;
+            if (firstOverlayError_ != VK_SUCCESS) {
+                ERR("Vulkan: VK_ERROR_DEVICE_LOST at %s after overlay error %d (device %p frame %d)",
+                    operation, firstOverlayError_, device_, frameNo_);
+            }
+        }
         if (result < 0 && firstOverlayError_ == VK_SUCCESS) {
             firstOverlayError_ = result;
             ERR("Vulkan: first overlay error %d at %s (device %p queue %p family %u frame %d)",
@@ -970,7 +976,13 @@ private:
         if (result < 0) {
             std::lock_guard _(globalResourceLock_);
             if (swapChain_ && present.swapchainCount == 1 && present.pSwapchains[0] == swapChain_) {
-                if (result == VK_ERROR_DEVICE_LOST) lostDevice_ = true;
+                if (result == VK_ERROR_DEVICE_LOST && !lostDevice_) {
+                    lostDevice_ = true;
+                    if (firstPresentError_ != VK_SUCCESS) {
+                        ERR("Vulkan: VK_ERROR_DEVICE_LOST after presentation error %d (device %p frame %d)",
+                            firstPresentError_, device_, frameNo_);
+                    }
+                }
                 if (firstPresentError_ == VK_SUCCESS) {
                     firstPresentError_ = result;
                     ERR("Vulkan: first presentation error %d (device %p queue %p frame %d overlay %d)",
