@@ -180,5 +180,22 @@ int main(){
     test(t.queue_.size()==1 && t.IsPaused(paused),"paused timers stay paused during compaction");
     t.Resume(paused);t.Update(25);
     test(std::count(f.s.fired.begin(),f.s.fired.end(),live)==1 && std::count(f.s.fired.begin(),f.s.fired.end(),paused)==1,"resume and other timer survive compaction");
+    for(bool realtime : {false,true}) for(bool persist : {false,true}) {
+        for(double now : {12.,12.5,13.,14.}) {
+            Fixture z;
+            auto& m = realtime ? z.timers.RealtimeTimer() : z.timers.GameTimer();
+            m.Update(10);
+            m.RegisterPersistentCallback("test",{});
+            if(persist) m.AddPersistent(1,"test","{}",1);
+            else m.Add(1,{},1);
+            m.Update(now);
+            m.Update(now);
+            m.Update(now);
+            test(z.s.fired.size()==1,"no catch-up while clock is frozen");
+            m.Update(std::floor(now)+1);
+            test(z.s.fired.size()==2,"repeat stays on cadence");
+        }
+    }
+
     return fails?1:0;
 }

@@ -1,5 +1,15 @@
 # Changelog
 
+## 34-fork.5-rc2
+
+Windows x64 release candidate under review. Use a separate save.
+
+- Repeating timers skip missed deadlines after a stall. Short delays preserve the original cadence, and updates at a frozen timestamp cannot enqueue the same repeat again.
+- Console commands and legacy network messages now call only the listeners present when dispatch starts. A listener registered by a callback starts on the next dispatch.
+- If a log event throws, later log entries still reach listeners. The original error is propagated after clearing the recursion guard.
+- Added standalone regression checks for all three cases. Run both Lua files and the native timer test described in Tests/README.md.
+- Includes the RC1 fixes below. Keep the previous pair of DLLs to roll back.
+
 ## 34-fork.5-rc1
 
 This Windows x64 release candidate targets SE v34. Use a disposable save and keep a copy of the previous DLL pair.

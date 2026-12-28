@@ -1,6 +1,6 @@
 # Standalone tests
 
-From the repository root, run `lua Tests/CoreLibs.lua` with Lua 5.3. It replaces engine globals, so never run it in a game session.
+From the repository root, run `lua Tests/CoreLibs.lua` and `lua Tests/DispatchRegression.lua` with Lua 5.3. Each replaces engine globals, so never run it in a game session.
 
 To test handle reuse, pause churn and delayed repeats outside BG3, compile `Tests/NativeTimers/stress.cpp` with LLVM-MinGW and C++23. Use the test includes first, only for this executable. It runs the production timer and pool code against fake engine services.
 
