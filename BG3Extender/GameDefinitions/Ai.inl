@@ -33,6 +33,7 @@ void AiPath::Reset()
 
     Nodes.clear();
     Checkpoints.clear();
+    SurfacePathInfluences.clear();
 
     Source = EntityHandle{};
     Target = EntityHandle{};
@@ -169,10 +170,10 @@ void AiPath::SetBounds(float movingBound, float standingBound)
 
 int CalculateInfluenceCost(Array<SurfacePathInfluence> const& influences, AiFlags const& flags, int damagingSurfacesThreshold)
 {
-    int cost = 0;
+    int64_t cost = 0;
 
     for (auto const& influence : influences) {
-        if (flags.GetSurface(influence.IsCloud) == influence.SurfaceType) {
+        if (influence.SurfaceType != SurfaceType::None && flags.GetSurface(influence.IsCloud) == influence.SurfaceType) {
             if (influence.Influence < damagingSurfacesThreshold) {
                 cost += std::min(influence.Influence, 12);
             } else {
@@ -181,25 +182,42 @@ int CalculateInfluenceCost(Array<SurfacePathInfluence> const& influences, AiFlag
         }
     }
 
-    return cost;
+    return (int)std::clamp<int64_t>(cost, INT32_MIN, INT32_MAX);
+}
+
+static int NearbySurfaceCost(AiPlayerWeightFuncData const& data, AiSubgrid const& subgrid, AiTilePos const& pos)
+{
+    // Surface IDs are packed integers. OR-ing adjacent IDs can invent a third type.
+    // Use the strongest actual cell once, preferring a penalty on equal magnitudes.
+    glm::ivec2 first, last;
+    subgrid.GetCornerTiles(glm::ivec2(pos.X, pos.Y), std::max(1, data.CharacterBounds), first, last);
+    int strongest = 0;
+    for (int y = first.y; y <= last.y; y++) {
+        for (int x = first.x; x <= last.x; x++) {
+            auto flags = subgrid.TileGrid->GetTileAt(x, y)->Flags;
+            if (!flags.HasAnySurface()) continue;
+
+            auto cost = CalculateInfluenceCost(*data.SurfacePathInfluences, flags, data.DamagingSurfacesThreshold);
+            auto magnitude = std::abs((int64_t)cost);
+            auto previous = std::abs((int64_t)strongest);
+            if (magnitude > previous || (magnitude == previous && cost > strongest)) {
+                strongest = cost;
+            }
+        }
+    }
+
+    return strongest / 5;
 }
 
 bool CheckPlayerWeightCell(AiPlayerWeightFuncData const& data, AiGrid* aiGrid, AiTilePos const& pos, int& pathScore)
 {
-    auto tile = aiGrid->GetTileAt(pos);
-    auto area = aiGrid->GetStateInArea(pos, 1);
-
-    AiFlags charBound;
-    if (data.CharacterBounds == 0) {
-        charBound = tile->Flags;
-    } else if (data.CharacterBounds == 1) {
-        charBound = area;
-    } else {
-        area = aiGrid->GetStateInArea(pos, data.CharacterBounds);
-        charBound = area;
-    }
-
     pathScore = 0;
+    auto subgrid = aiGrid->Subgrids.get_or_default(pos.SubgridId);
+    if (!subgrid || !subgrid->TileGrid) return false;
+    auto tile = subgrid->TileGrid->GetTileAt(pos.X, pos.Y);
+    auto area = subgrid->GetStateInArea(glm::ivec2(pos.X, pos.Y), std::max(1, data.CharacterBounds));
+    auto charBound = data.CharacterBounds == 0 ? tile->Flags : area;
+
     if (data.IsAvoidingObstacles && area.IsObstacle()) {
         pathScore += 20;
     }
@@ -212,19 +230,19 @@ bool CheckPlayerWeightCell(AiPlayerWeightFuncData const& data, AiGrid* aiGrid, A
         }
     }
 
-    if (data.UseSurfaceInfluences && area.HasAnySurface()) {
-        auto surfaceCost = 2 * CalculateInfluenceCost(*data.SurfacePathInfluences, tile->Flags, data.DamagingSurfacesThreshold);
-        if (!surfaceCost) {
-            surfaceCost = CalculateInfluenceCost(*data.SurfacePathInfluences, area, data.DamagingSurfacesThreshold) / 5;
-        }
-    }
-
     if (data.IsAvoidingTraps) {
         if (tile->Flags.Flags & (uint32_t)AiBaseFlags::Trap) {
             pathScore += 500;
         } else if (charBound.Flags & (uint32_t)AiBaseFlags::Trap) {
             pathScore += 100;
         }
+    }
+
+    if (data.UseSurfaceInfluences && area.HasAnySurface()
+        && data.SurfacePathInfluences && !data.SurfacePathInfluences->empty()) {
+        auto direct = CalculateInfluenceCost(*data.SurfacePathInfluences, tile->Flags, data.DamagingSurfacesThreshold);
+        auto surfaceCost = direct ? 2LL * direct : NearbySurfaceCost(data, *subgrid, pos);
+        pathScore = (int)std::clamp<int64_t>(pathScore + surfaceCost, INT32_MIN, INT32_MAX);
     }
 
     return true;
@@ -248,6 +266,13 @@ void AiPath::UsePlayerWeighting(lua_State* L, std::optional<bool> avoidObstacles
     }
 
     auto damagingSurfacesThreshold = GetStaticSymbols().GetStats()->ExtraData->get_or_default(FixedString{ "DamagingSurfacesThreshold" }, 0.0f);
+
+    // Keep explicit Lua overrides. Snapshot the source for this request only.
+    if (!inCombat && Source && SurfacePathInfluences.empty()) {
+        if (auto influences = helpers.GetComponent<SurfacePathInfluencesComponent>(Source)) {
+            SurfacePathInfluences = influences->PathInfluences;
+        }
+    }
 
     SetPlayerWeightFunction(AiPlayerWeightFuncData{
         .CharacterBounds = StandingBoundTiles,
