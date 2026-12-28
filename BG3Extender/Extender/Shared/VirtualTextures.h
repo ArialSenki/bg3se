@@ -14,16 +14,13 @@ public:
 private:
     HashMap<FixedString, FixedString> gtsPaths_;
     HashMap<FixedString, Guid> gtsToGuid_;
-    std::unordered_set<FixedString> sourceTileSets_;
-    bool built_{ false };
+    HashMap<FixedString, FixedString> mergedPaths_;
     std::mutex lock_;
-    Guid mergedTileSetId_;
 
     HashMap<FixedString, FixedString> CollectRemaps();
     bool NeedsRebuild(std::unordered_set<FixedString> const& newTileSets);
     void RebuildIfNecessary();
     void BindSEVirtualTextures();
-    void MergeModVTs();
 };
 
 END_SE()

@@ -47,20 +47,22 @@ bool MergeGTS(HashMap<STDString, GTSMapping>& relativePaths)
 {
     DEBUG("Computing merged virtual texture groups");
 
+    // Groups and mip generation borrow the source buffers through the entire build.
+    Array<GameUniquePtr<vt::GTSFile>> owners;
     Array<vt::GTSFile*> tileSets;
     for (auto const& path : relativePaths) {
         auto reader = GetStaticSymbols().MakeFileReader(path.Key(), PathRootType::Data);
         if (reader.IsLoaded()) {
-            auto gts = GameAlloc<vt::GTSFile>();
+            auto gts = MakeUnique<vt::GTSFile>();
             auto absPath = GetStaticSymbols().ToPath(path.Key(), PathRootType::Data);
             gts->DataPath = path.Key();
             gts->AbsolutePath = absPath;
             gts->Buf.resize((uint32_t)reader.Size());
             std::copy(static_cast<uint8_t*>(reader.Buf()), static_cast<uint8_t*>(reader.Buf()) + reader.Size(), gts->Buf.begin());
-            char const* reason{ nullptr };
             try {
                 gts->Read();
-                tileSets.push_back(gts);
+                tileSets.push_back(gts.get());
+                owners.push_back(std::move(gts));
             } catch (std::runtime_error& e) {
                 ERR("Failed to load VT '%s': %s", path.Key().c_str(), e.what());
             }
@@ -106,7 +108,11 @@ void VirtualTextureHelpers::Load()
 {
     std::lock_guard _(lock_);
 
-    MergeModVTs();
+    if (gExtender->GetConfig().MergeVirtualTextures) {
+        // The global tile sets may already be open. Never remove them without replacements.
+        WARN("MergeVirtualTextures is not supported. Keeping existing game tile sets.");
+    }
+
     RebuildIfNecessary();
     BindSEVirtualTextures();
 }
@@ -153,100 +159,59 @@ void VirtualTextureHelpers::BindSEVirtualTextures()
 
 void VirtualTextureHelpers::RebuildIfNecessary()
 {
-    auto remaps = CollectRemaps();
-
+    // Resource names can change even when the set of input files is identical.
+    // Reuse only source-to-output mappings, never last load's resource associations.
+    gtsPaths_ = CollectRemaps();
     std::unordered_set<FixedString> gtsFiles;
-    for (auto const& path : remaps) {
+    for (auto const& path : gtsPaths_) {
         gtsFiles.insert(path.Value());
     }
 
-    // Check if we need to rebuild, or the merged set already matches the requested one
-    if (built_ && !NeedsRebuild(gtsFiles)) {
-        DEBUG("Merged tileset is already up to date, skipping build");
+    if (gtsFiles.size() <= 1) {
+        mergedPaths_.clear();
         return;
     }
 
-    gtsPaths_ = std::move(remaps);
-    sourceTileSets_ = gtsFiles;
-    built_ = false;
-
-    if (gtsPaths_.size() > 0) {
-        DEBUG("Loaded %d virtual texture mappings", gtsPaths_.size());
-    }
-
-    if (sourceTileSets_.size() > 1) {
+    if (NeedsRebuild(gtsFiles)) {
+        mergedPaths_.clear();
         HashMap<STDString, GTSMapping> sourceGts;
-        for (auto const& path : sourceTileSets_) {
+        for (auto const& path : gtsFiles) {
             sourceGts.set(STDString(path.GetStringView()), GTSMapping{});
         }
 
-        if (MergeGTS(sourceGts)) {
-            for (auto& path : gtsPaths_) {
-                auto mapping = sourceGts.try_get(STDString(path.Value().GetStringView()));
-                if (mapping && mapping->MappedPath) {
-                    path.Value() = FixedString(*mapping->MappedPath);
-                }
-            }
-
-            built_ = true;
-        } else {
+        if (!MergeGTS(sourceGts)) {
             gtsPaths_.clear();
-            sourceTileSets_.clear();
+            return;
+        }
+
+        for (auto const& input : sourceGts) {
+            if (input.Value().MappedPath) {
+                mergedPaths_.set(FixedString(input.Key()), FixedString(*input.Value().MappedPath));
+            }
         }
     }
-}
 
-// NOTE --------------------------------------
-// This is currently WIP, as tile sets get preloaded before we reach the end of LoadModule,
-// so its too late to remove tilesets at this point.
-//
-void VirtualTextureHelpers::MergeModVTs()
-{
-    if (!gExtender->GetConfig().MergeVirtualTextures) {
-        return;
-    }
-
-    auto vtManager = (*GetStaticSymbols().ls__gGlobalResourceManager)->VirtualTextureManager;
-    if (vtManager->TileSets.size() < 2) {
-        return;
-    }
-
-    HashMap<STDString, GTSMapping> paths;
-    for (auto const& path : vtManager->TileSets) {
-        paths.set(path.Value().FullPath, GTSMapping{});
-    }
-
-    if (!MergeGTS(paths)) {
-        return;
-    }
-
-    mergedTileSetId_ = Guid::Generate();
-    auto tileSetGuidStr = FixedString{ mergedTileSetId_.ToString() };
-    vtManager->TileSets.clear();
-    // ...
-    // vtManager->TileSets.set(mergedTileSetId_, *outputGts);
-
-    auto banks = GetStaticSymbols().GetCurrentResourceBank();
-    auto bank = banks->Container.Banks[(unsigned)ResourceBankType::VirtualTexture];
-    resource::VirtualTextureResource* firstTex{ nullptr };
-
-    for (auto const& res : bank->Resources) {
-        auto tex = static_cast<resource::VirtualTextureResource*>(res.Value);
-        if (tex->TileSetFileName) {
-            tex->TileSetFileName = tileSetGuidStr;
+    for (auto& path : gtsPaths_) {
+        if (auto merged = mergedPaths_.try_get(path.Value())) {
+            path.Value() = *merged;
         }
+    }
+
+    // Keep successful groups and original paths for this load, but retry incomplete builds.
+    if (mergedPaths_.size() != gtsFiles.size()) {
+        mergedPaths_.clear();
     }
 }
 
 
 bool VirtualTextureHelpers::NeedsRebuild(std::unordered_set<FixedString> const& newTileSets)
 {
-    if (newTileSets.size() != sourceTileSets_.size()) {
+    if (newTileSets.size() != mergedPaths_.size()) {
         return true;
     }
 
     for (auto const& path : newTileSets) {
-        if (sourceTileSets_.find(path) == sourceTileSets_.end()) {
+        if (!mergedPaths_.try_get(path)) {
             return true;
         }
     }
@@ -268,7 +233,7 @@ HashMap<FixedString, FixedString> VirtualTextureHelpers::CollectRemaps()
             auto configText = reader.ToString();
 
             rapidjson::Document root;
-            if (root.Parse(configText.c_str()).HasParseError()) {
+            if (root.Parse(configText.c_str()).HasParseError() || !root.IsObject()) {
                 OsiError("Unable to parse virtual texture configuration for mod '" << mod.Info.Name << "'");
             } else {
                 auto mappings = root.FindMember("Mappings");

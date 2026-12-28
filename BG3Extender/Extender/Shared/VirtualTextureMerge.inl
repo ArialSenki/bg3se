@@ -874,6 +874,11 @@ struct GTSStitchedFile
 
         f.seekp(0, std::ios::beg);
         f.write((char const*)&Header, sizeof(Header));
+        f.close();
+        if (!f) {
+            ERR("Unable to finish writing merged tileset '%s'!", OutputPath.c_str());
+            return false;
+        }
 
         return true;
     }
