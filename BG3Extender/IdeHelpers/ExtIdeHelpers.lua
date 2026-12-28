@@ -36819,7 +36819,7 @@ Ext_Enums.WeaponType = {
 Ext = {Events = {}}
 
 
---- @class SubscribableEvent<T>:{ (Subscribe:fun(self:SubscribableEvent, callback:fun(e:T|LuaEventBase), opts:{Priority:integer, Once:boolean}?):integer), (Unsubscribe:fun(self:SubscribableEvent, index:integer))}
+--- @class SubscribableEvent<T>:{ (Subscribe:fun(self:SubscribableEvent, callback:fun(e:T|LuaEventBase), opts:{Priority:integer?, Once:boolean?}?):integer), (Unsubscribe:fun(self:SubscribableEvent, index:integer))}
 
 --- Developer functions for the SubscribableEvent type. 
 --- Throw can be used to manually throw the event, but special care may be needed to ensure the table used for the event data is valid.  
@@ -36906,6 +36906,17 @@ Ext.Events.Tick = {}
 Ext.Events.ViewportResized = {}
 --#endregion
 
+
+--- @class LuaLogEvent
+--- @field Stopped boolean
+--- @field ActionPrevented boolean
+--- @field Module string
+--- @field Topic string
+--- @field Level string
+--- @field Message any[]
+
+--- @type SubscribableEvent<LuaLogEvent>
+Ext.Events.Log = {}
 
 --#region Extender Functions / Globals
 

@@ -80,7 +80,13 @@ def get_definitions_generation_date():
     else:
         return 0
 
-if get_most_recent_change() < get_definitions_generation_date():
+os.makedirs('GameDefinitions/Generated', exist_ok=True)
+outputs = (
+    'GameDefinitions/Generated/ExternalEnumerations.inl',
+    'GameDefinitions/Generated/EnumerationMeta.h',
+)
+if (all(os.path.isfile(path) for path in outputs)
+        and max(get_most_recent_change(), os.path.getmtime(__file__)) < get_definitions_generation_date()):
     print("No enumeration definition changes detected (based on file modification time); skipping generation step")
     exit(0)
 

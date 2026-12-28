@@ -1,5 +1,15 @@
 # Changelog
 
+## 34-fork.5-rc4
+
+Local Windows x64 candidate under review. Back up your game profile before testing.
+
+- Keep GTS buffers alive during stitching and free them on success or error. Reuse complete source mappings, refresh resource associations, retry partial merges and detect failed writes. Ignore the unfinished global MergeVirtualTextures option to preserve registered tile sets.
+- Apply noncombat path surface costs per actual cell, reset pooled influences and preserve explicit overrides. A direct cost counts twice. Otherwise use one fifth of the strongest nearby cost, preferring a penalty on a tie. Clamp the score to the integer range.
+- Check DX11 binding transactions and filter Vulkan devices without presentation support. Use matching Vulkan function types.
+- Integrate upstream changes by AtilioA (#651, #653, #656, #658) for cursor scale, SetOpen, selectable toggles and Window.OnResize, plus SoundSettings by Gwynerva (#632).
+- Document the Log payload, optional subscription settings and component enumeration. Restore missing generated files and run each setup stage with error propagation.
+
 ## 34-fork.5-rc3
 
 Windows x64 release candidate under review. Back up your profile and use a separate save.

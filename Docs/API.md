@@ -807,24 +807,18 @@ The Lua `Entity` class is the represntation of an ingame object (eg. character, 
  - [The Entity-Component-System - An awesome game-design pattern in C++ ](https://www.gamasutra.com/blogs/TobiasStein/20171122/310172/The_EntityComponentSystem__An_awesome_gamedesign_pattern_in_C_Part_1.php)
 
 
-### Entity:GetAllComponentNames() : string[]
+### Entity:GetAllComponentNames(mapped?: boolean) : string[]
 
-Returns all engine component types (native C++ class names) that the entity has.
+Returns engine component names as an array. Omit the argument for all names, pass true for mapped types or false for unmapped types. Pending changes can be visible in GetAllComponents before they appear here.
 
-Example:
 ```lua
 local char = Ext.Entity.Get(GetHostCharacter())
-_D(char:GetAllComponentNames())
--- Prints:
--- {
---      "eoc::ActionResourcesComponent" : "eoc::ActionResourcesComponent Object (1c4000010000039e)",
---      "eoc::BackgroundComponent" : "eoc::BackgroundComponent Object (1e000001000003ff)",
---      "eoc::BackgroundPassivesComponent" : "eoc::BackgroundPassivesComponent Object (66c00001000003ff)",
--- ...
+for _, name in ipairs(char:GetAllComponentNames()) do
+    _P(name)
+end
 ```
 
-
-### Entity:GetAllComponents() : Component[]
+### Entity:GetAllComponents() : table<ExtComponentType, BaseComponent>
 
 Returns all components that are attached to the entity.
 
