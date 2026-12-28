@@ -159,6 +159,19 @@ public:
 #endif
     {}
 
+    DeferredLuaDelegateQueue(DeferredLuaDelegateQueue const&) = delete;
+    DeferredLuaDelegateQueue& operator=(DeferredLuaDelegateQueue const&) = delete;
+
+    ~DeferredLuaDelegateQueue()
+    {
+        // A Lua reset can discard replies before the next update. Never run callbacks here.
+        for (auto& queued : queue_) {
+            if (queued.Call) {
+                GameDelete(queued.Call);
+            }
+        }
+    }
+
     template <class TRet, class... TArgs>
     void Call(LuaDelegate<TRet(TArgs...)> const& delegate, TArgs... args)
     {

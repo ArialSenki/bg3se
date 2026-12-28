@@ -16,24 +16,41 @@ NetworkRequestSystem::NetworkRequestSystem(State& state)
 RequestId NetworkRequestSystem::CreateRequest(LuaDelegate<void(STDString, bool)>&& callback)
 {
     auto id = nextRequestId_++;
-    pendingRequests_.set(id, std::move(callback));
+    // Zero denotes a message without a request. Skip live IDs after wraparound.
+    while (id == 0 || pendingRequests_.contains(id)) {
+        id = nextRequestId_++;
+    }
+
+    pendingRequests_.emplace(id, PendingRequest{ std::move(callback), Clock::now() + RequestTimeout });
     return id;
 }
 
 void NetworkRequestSystem::HandleReply(RequestId replyId, StringView payload, bool binary)
 {
     auto it = pendingRequests_.find(replyId);
-    if (it) {
-        eventQueue_.Call(it->Value(), STDString(payload), binary);
-        pendingRequests_.remove(it);
+    if (it != pendingRequests_.end()) {
+        if (Clock::now() < it->second.Deadline) {
+            eventQueue_.Call(it->second.Callback, STDString(payload), binary);
+        }
+        pendingRequests_.erase(it);
     } else {
-        WARN("No handler found for net message request id %d", replyId);
+        WARN("No handler found for net message request id %u", replyId);
     }
 }
 
 void NetworkRequestSystem::Update()
 {
     OPTICK_EVENT();
+    if (!pendingRequests_.empty()) {
+        auto now = Clock::now();
+        if (now >= nextSweep_) {
+            nextSweep_ = now + std::chrono::seconds(1);
+            std::erase_if(pendingRequests_, [now](auto const& entry) {
+                return entry.second.Deadline <= now;
+            });
+        }
+    }
+
     eventQueue_.Flush();
 }
 

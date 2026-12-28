@@ -1,5 +1,15 @@
 # Changelog
 
+## 34-fork.5-rc3
+
+Windows x64 release candidate under review. Back up your profile and use a separate save.
+
+- Release pending deferred calls when a Lua queue is destroyed before its next flush. Discard these calls without running user code during teardown. Cancelled slots remain safe to discard.
+- Expire unanswered network requests after ten minutes of monotonic real time, including while gameplay is paused. Discard replies at or after the deadline without invoking the callback. Sweep expired entries on update at most once per second. Replies accepted before expiry still run on the next flush.
+- Skip request ID zero and IDs that remain in use when the 32-bit counter wraps. The wire format is unchanged.
+- Compatibility risk for mods that expect a reply after ten minutes. There is no new error callback or retry. This is a lifetime limit, not a cap on burst size.
+- Run Tests/NetworkQueue/run.ps1 -Source . with clang++ on PATH from the repository root to exercise the queue and request code with a simulated clock and Lua delegates.
+
 ## 34-fork.5-rc2
 
 Windows x64 release candidate under review. Use a separate save.

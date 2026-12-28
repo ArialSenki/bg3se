@@ -39,6 +39,6 @@ The last project generates the enumeration, event and property data, runs `proto
 
 ## Check the result
 
-Open **Properties → Details** on each DLL. This test branch sets **Product version** to `34-fork.5-rc2` on both files. The separate numeric **File version** uses a different scheme. The [published files](VERSIONS.md) retain their original version resources and checksums. Rebuilding locally can give you a different hash.
+Open **Properties → Details** on each DLL. This test branch sets **Product version** to `34-fork.5-rc3` on both files. The separate numeric **File version** uses a different scheme. The [published files](VERSIONS.md) retain their original version resources and checksums. Rebuilding locally can give you a different hash.
 
 I built both x64 projects with the v143 override and checked their version resources without installing them in the game. That check covers the local build. Testing the result with DX11 and Vulkan is a separate step.

@@ -1,5 +1,8 @@
 #pragma once
 
+#include <chrono>
+#include <map>
+
 /// <lua_module>Net</lua_module>
 BEGIN_NS(lua::net)
 
@@ -14,7 +17,16 @@ public:
     void Update();
 
 private:
-    HashMap<RequestId, LuaDelegate<void(STDString, bool)>> pendingRequests_;
+    using Clock = std::chrono::steady_clock;
+    static constexpr auto RequestTimeout = std::chrono::minutes(10);
+    struct PendingRequest
+    {
+        LuaDelegate<void(STDString, bool)> Callback;
+        Clock::time_point Deadline;
+    };
+
+    std::map<RequestId, PendingRequest> pendingRequests_;
+    Clock::time_point nextSweep_{};
     DeferredLuaDelegateQueue eventQueue_;
     RequestId nextRequestId_{ 1 };
 };
