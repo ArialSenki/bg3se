@@ -110,9 +110,10 @@ class GraphicsStartup
         state_.dxgiChain = *out;
     }
 
-    void Instance(VkInstanceCreateInfo const*, VkAllocationCallbacks const*, VkInstance* out, VkResult result)
+    void Instance(VkInstanceCreateInfo const* info, VkAllocationCallbacks const*, VkInstance* out, VkResult result)
     {
-        if (result != VK_SUCCESS || !out) return;
+        if (result != VK_SUCCESS || !out || !*out
+            || !GraphicsExtensionEnabled(info, VK_KHR_SURFACE_EXTENSION_NAME)) return;
         std::lock_guard lock(mutex_);
         if (state_.device) return;
         state_.instance = *out;
@@ -134,9 +135,10 @@ class GraphicsStartup
 
     void Device(VkPhysicalDevice physical, VkDeviceCreateInfo const* info, VkAllocationCallbacks const*, VkDevice* out, VkResult result)
     {
-        if (result != VK_SUCCESS || !out) return;
+        if (result != VK_SUCCESS || !out || !*out
+            || !GraphicsExtensionEnabled(info, VK_KHR_SWAPCHAIN_EXTENSION_NAME)) return;
         std::lock_guard lock(mutex_);
-        if (!state_.instance || state_.chain) return;
+        if (!state_.instance || state_.device) return;
         auto get = reinterpret_cast<PFN_vkGetDeviceProcAddr>(getInstance_(static_cast<VkInstance>(state_.instance), "vkGetDeviceProcAddr"));
         if (!get) return;
         auto create = get(*out, "vkCreateSwapchainKHR");
@@ -162,7 +164,7 @@ class GraphicsStartup
     {
         if (result != VK_SUCCESS || !out || !info || info->imageExtent.width <= 32 || info->imageExtent.height <= 32) return;
         std::lock_guard lock(mutex_);
-        if (device != state_.device) return;
+        if (device != state_.device || !(info->imageUsage & VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT)) return;
         state_.chain = *out;
         state_.width = info->imageExtent.width;
         state_.height = info->imageExtent.height;

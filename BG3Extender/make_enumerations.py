@@ -73,20 +73,15 @@ def get_most_recent_change():
     return mtime
 
 
-def get_definitions_generation_date():
-    enums_path = 'GameDefinitions/Generated/Enumerations.inl'
-    if os.path.exists(enums_path):
-        return os.path.getmtime(enums_path)
-    else:
-        return 0
-
 os.makedirs('GameDefinitions/Generated', exist_ok=True)
 outputs = (
+    'GameDefinitions/Generated/Enumerations.inl',
     'GameDefinitions/Generated/ExternalEnumerations.inl',
     'GameDefinitions/Generated/EnumerationMeta.h',
 )
-if (all(os.path.isfile(path) for path in outputs)
-        and max(get_most_recent_change(), os.path.getmtime(__file__)) < get_definitions_generation_date()):
+# An interrupted run may have updated only a subset of the generated files.
+latest_input = max(get_most_recent_change(), os.path.getmtime(__file__))
+if all(os.path.isfile(path) and os.path.getmtime(path) > latest_input for path in outputs):
     print("No enumeration definition changes detected (based on file modification time); skipping generation step")
     exit(0)
 
@@ -103,48 +98,12 @@ for file in os.listdir('GameDefinitions/ExternalEnumerations'):
     if file.endswith('.inl'):
         external_preprocessor.load_file('GameDefinitions/ExternalEnumerations/' + file)
 
-cur_enumerations = ''
-try:
-    with open('GameDefinitions/Generated/Enumerations.inl', 'r') as f:
-        cur_enumerations = f.read()
-except FileNotFoundError:
-    pass
-    
-cur_extenumerations = ''
-try:
-    with open('GameDefinitions/Generated/ExternalEnumerations.inl', 'r') as f:
-        cur_extenumerations = f.read()
-except FileNotFoundError:
-    pass
-    
-cur_enum_meta = ''
-try:
-    with open('GameDefinitions/Generated/EnumerationMeta.h', 'r') as f:
-        cur_enum_meta = f.read()
-except FileNotFoundError:
-    pass
-
-if cur_enumerations == preprocessor.lines:
-    print("No enumeration changes detected")
-
-# Always rewrite Enumerations.inl as change detection is based on that
-with open('GameDefinitions/Generated/Enumerations.inl', 'w') as f:
-    f.write(preprocessor.lines)
-
-if cur_extenumerations != external_preprocessor.lines:
-    with open('GameDefinitions/Generated/ExternalEnumerations.inl', 'w') as f:
-        f.write(external_preprocessor.lines)
-else:
-    print("No external enumeration changes detected")
-
 enum_meta = '#pragma once\n'
 enum_meta += 'BEGIN_SE()\n'
 enum_meta += 'static constexpr int EnumTypeRegistrySize = ' + str(shared.next_enum_id) + ';\n'
 enum_meta += 'static constexpr int BitmaskTypeRegistrySize = ' + str(shared.next_bitmask_id) + ';\n'
 enum_meta += 'END_SE()\n'
 
-if cur_enum_meta != enum_meta:
-    with open('GameDefinitions/Generated/EnumerationMeta.h', 'w') as f:
-        f.write(enum_meta)
-else:
-    print("No enumeration meta changes detected")
+for path, contents in zip(outputs, (preprocessor.lines, external_preprocessor.lines, enum_meta)):
+    with open(path, 'w') as f:
+        f.write(contents)

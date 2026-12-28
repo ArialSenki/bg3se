@@ -1337,9 +1337,14 @@ void CachedUserVariableManager::Flush()
                 if (!entityGuid) {
                     // The entity may have acquired a UUID since the write. Resolve it
                     // again, just as for uncached writes, never saving under Guid::Null.
-                    var->Dirty = false;
-                    MoveToGlobal(lua->GetState(), req.Entity, req.Variable, req.Proto, *var);
-                    continue;
+                    entityGuid = global_.EntityToGuid(req.Entity);
+                    if (!entityGuid) {
+                        // A failed write must not suppress a later assignment of the
+                        // same value. Drop only this key instead of retrying every tick.
+                        Invalidate(req.Entity, req.Variable);
+                        OsiError("Setting user variable on entity '" << req.Entity << "' that has no Guid! Changes will not be synced to the client and will be lost on save!");
+                        continue;
+                    }
                 }
                 auto userVar = var->ToUserVariable(lua->GetState());
                 var->Dirty = false;

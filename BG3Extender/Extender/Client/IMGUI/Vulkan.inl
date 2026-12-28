@@ -20,7 +20,6 @@ BEGIN_SE()
 VK_HOOK(CreateInstance)
 VK_HOOK(CreateDevice)
 VK_HOOK(DestroyDevice)
-VK_HOOK(CreatePipelineCache)
 VK_HOOK(CreateSwapchainKHR)
 VK_HOOK(DestroySwapchainKHR)
 VK_HOOK(QueuePresentKHR)
@@ -69,7 +68,6 @@ public:
         CreateInstanceHook_.SetPostHook(&VulkanBackend::vkCreateInstanceHooked, this);
         CreateDeviceHook_.SetPostHook(&VulkanBackend::vkCreateDeviceHooked, this);
         DestroyDeviceHook_.SetPreHook(&VulkanBackend::vkDestroyDeviceHooked, this);
-        CreatePipelineCacheHook_.SetPostHook(&VulkanBackend::vkCreatePipelineCacheHooked, this);
         CreateSwapchainKHRHook_.SetPostHook(&VulkanBackend::vkCreateSwapchainKHRHooked, this);
         DestroySwapchainKHRHook_.SetPreHook(&VulkanBackend::vkDestroySwapchainKHRHooked, this);
         QueuePresentKHRHook_.SetWrapper(&VulkanBackend::vkQueuePresentKHRHooked, this);
@@ -103,7 +101,6 @@ public:
         CreateInstanceHook_.Unwrap();
         CreateDeviceHook_.Unwrap();
         DestroyDeviceHook_.Unwrap();
-        CreatePipelineCacheHook_.Unwrap();
         CreateSwapchainKHRHook_.Unwrap();
         DestroySwapchainKHRHook_.Unwrap();
         QueuePresentKHRHook_.Unwrap();
@@ -148,7 +145,8 @@ public:
         init_info.Device = device_;
         init_info.QueueFamily = queueFamily_;
         init_info.Queue = renderQueue_;
-        init_info.PipelineCache = pipelineCache_;
+        // The game may destroy its own pipeline cache before a UI rebuild.
+        init_info.PipelineCache = VK_NULL_HANDLE;
         init_info.DescriptorPool = descriptorPool_;
         init_info.MinImageCount = swapchain_.images_.size();
         init_info.ImageCount = swapchain_.images_.size();
@@ -170,7 +168,7 @@ public:
         IMGUI_DEBUG("VK POSTINIT - uiFrameworkStarted %d", uiFrameworkStarted_ ? 1 : 0);
         IMGUI_DEBUG("    Instance %p, PhysicalDevice %p, Device %p", instance_, physicalDevice_, device_);
         IMGUI_DEBUG("    QueueFamily %d, RenderQueue %p", queueFamily_, renderQueue_, swapChain_);
-        IMGUI_DEBUG("    PipelineCache %p, DescriptorPool %p", pipelineCache_, descriptorPool_);
+        IMGUI_DEBUG("    PipelineCache %p, DescriptorPool %p", init_info.PipelineCache, descriptorPool_);
         IMGUI_DEBUG("VK SWAPCHAIN");
         IMGUI_DEBUG("    SwapChain %p, RenderPass %p, CommandPool %p", swapChain_, swapchain_.renderPass_, swapchain_.commandPool_);
         IMGUI_DEBUG("VK FRAMEBUFFERS");
@@ -374,6 +372,8 @@ private:
         VkInstance* pInstance,
         VkResult result)
     {
+        if (result != VK_SUCCESS || !pInstance || !*pInstance
+            || !GraphicsExtensionEnabled(pCreateInfo, VK_KHR_SURFACE_EXTENSION_NAME)) return;
         IMGUI_DEBUG("vkCreateInstance -> %p, %d", *pInstance, result);
         if (pCreateInfo->pApplicationInfo != nullptr && pCreateInfo->pApplicationInfo->pApplicationName != nullptr) {
             IMGUI_DEBUG("App=%s", pCreateInfo->pApplicationInfo->pApplicationName);
@@ -387,13 +387,14 @@ private:
             IMGUI_DEBUG("Extension=%s", pCreateInfo->ppEnabledExtensionNames[i]);
         }
 
-        if (result != VK_SUCCESS) return;
-
         BindInstance(*pInstance);
     }
 
     void BindInstance(VkInstance instance)
     {
+        std::lock_guard _(globalResourceLock_);
+        // Keep the game instance through swapchain recreation on this device.
+        if (device_) return;
         instance_ = instance;
 
         if (!CreateDeviceHook_.IsWrapped()) {
@@ -416,7 +417,8 @@ private:
         VkDevice* pDevice,
         VkResult result)
     {
-        if (result != VK_SUCCESS || !pDevice || !*pDevice || !pCreateInfo) return;
+        if (result != VK_SUCCESS || !pDevice || !*pDevice
+            || !GraphicsExtensionEnabled(pCreateInfo, VK_KHR_SWAPCHAIN_EXTENSION_NAME)) return;
         IMGUI_DEBUG("vkCreateDevice flags=%x -> %p, %d", pCreateInfo->flags, *pDevice, result);
 
         for (uint32_t i = 0; i < pCreateInfo->queueCreateInfoCount; i++) {
@@ -497,17 +499,16 @@ private:
     void BindDevice(VkPhysicalDevice physicalDevice, VkDevice device, GraphicsStartupQueues const& requests)
     {
         std::lock_guard _(globalResourceLock_);
-        auto createPipelineCache = reinterpret_cast<PFN_vkCreatePipelineCache>(vkGetDeviceProcAddr(device, "vkCreatePipelineCache"));
+        // A secondary device cannot take over, even between swapchains.
+        if (device_) return;
         auto createSwapchainKHR = reinterpret_cast<PFN_vkCreateSwapchainKHR>(vkGetDeviceProcAddr(device, "vkCreateSwapchainKHR"));
         auto destroySwapchainKHR = reinterpret_cast<PFN_vkDestroySwapchainKHR>(vkGetDeviceProcAddr(device, "vkDestroySwapchainKHR"));
         auto queuePresentKHR = reinterpret_cast<PFN_vkQueuePresentKHR>(vkGetDeviceProcAddr(device, "vkQueuePresentKHR"));
-        if (!createPipelineCache || !createSwapchainKHR || !destroySwapchainKHR || !queuePresentKHR) {
+        if (!createSwapchainKHR || !destroySwapchainKHR || !queuePresentKHR) {
             IMGUI_DEBUG("Skipping Vulkan device without presentation entry points");
             return;
         }
 
-        // A second device created by an overlay must not take ownership of our resources.
-        if (device == device_ || swapChain_ || !retiredPools_.empty()) return;
         auto queues = GetGraphicsQueues(physicalDevice, device, requests);
         if (queues.empty()) {
             WARN("Vulkan: no eligible graphics queue for device %p, skipping overlay", device);
@@ -515,7 +516,6 @@ private:
         }
 
         graphicsQueues_ = std::move(queues);
-        pipelineCache_ = VK_NULL_HANDLE;
         renderQueue_ = VK_NULL_HANDLE;
         physicalDevice_ = physicalDevice;
         device_ = device;
@@ -524,12 +524,11 @@ private:
         warnedTimeout_ = false;
         lostDevice_ = false;
 
-        if (!CreatePipelineCacheHook_.IsWrapped()) {
-            IMGUI_DEBUG("Hooking CreatePipelineCache()");
+        if (!CreateSwapchainKHRHook_.IsWrapped()) {
+            IMGUI_DEBUG("Hooking swapchain and presentation");
 
             DetourTransactionBegin();
             DetourUpdateThread(GetCurrentThread());
-            CreatePipelineCacheHook_.Wrap(reinterpret_cast<void*>(createPipelineCache));
             CreateSwapchainKHRHook_.Wrap(reinterpret_cast<void*>(createSwapchainKHR));
             DestroySwapchainKHRHook_.Wrap(reinterpret_cast<void*>(destroySwapchainKHR));
             QueuePresentKHRHook_.Wrap(reinterpret_cast<void*>(queuePresentKHR));
@@ -551,27 +550,11 @@ private:
 
         swapChain_ = VK_NULL_HANDLE;
         pendingSwapChain_ = VK_NULL_HANDLE;
-        pipelineCache_ = VK_NULL_HANDLE;
         physicalDevice_ = VK_NULL_HANDLE;
         device_ = VK_NULL_HANDLE;
         graphicsQueues_.clear();
         queueFamily_ = 0;
         renderQueue_ = VK_NULL_HANDLE;
-    }
-
-    void vkCreatePipelineCacheHooked(
-        VkDevice device,
-        const VkPipelineCacheCreateInfo* pCreateInfo,
-        const VkAllocationCallbacks* pAllocator,
-        VkPipelineCache* pPipelineCache,
-        VkResult result)
-    {
-        if (result != VK_SUCCESS) return;
-
-        std::lock_guard _(globalResourceLock_);
-        if (device != device_) return;
-        IMGUI_DEBUG("VK pipeline cache created: %p", *pPipelineCache);
-        pipelineCache_ = *pPipelineCache;
     }
 
     void vkCreateSwapchainKHRHooked(
@@ -585,6 +568,12 @@ private:
 
         std::lock_guard _(globalResourceLock_);
         if (device != device_) return;
+        if (!(pCreateInfo->imageUsage & VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT)) {
+            if (pendingSwapChain_ && pCreateInfo->oldSwapchain == pendingSwapChain_) {
+                pendingSwapChain_ = VK_NULL_HANDLE;
+            }
+            return;
+        }
         IMGUI_DEBUG("VK swap chain created: %p", *pSwapchain);
         if (swapChain_) {
             // Vulkan allows creating a replacement before the old images are released.
@@ -621,7 +610,6 @@ private:
 
         swapChain_ = pendingSwapChain_;
         pendingSwapChain_ = VK_NULL_HANDLE;
-        pipelineCache_ = VK_NULL_HANDLE;
         renderQueue_ = VK_NULL_HANDLE;
         if (swapChain_) TrackSwapChain(pendingSwapInfo_);
     }
@@ -975,7 +963,18 @@ private:
         auto result = next(queue, done ? &present : pPresentInfo);
         if (result < 0) {
             std::lock_guard _(globalResourceLock_);
-            if (swapChain_ && present.swapchainCount == 1 && present.pSwapchains[0] == swapChain_) {
+            // Multi-chain presents skip drawing, but device loss still applies to
+            // every chain in the batch. Other errors may belong to another chain.
+            bool applies = false;
+            if (swapChain_ && (present.swapchainCount == 1 || result == VK_ERROR_DEVICE_LOST)) {
+                for (uint32_t i = 0; i < present.swapchainCount; ++i) {
+                    if (present.pSwapchains[i] == swapChain_) {
+                        applies = true;
+                        break;
+                    }
+                }
+            }
+            if (applies) {
                 if (result == VK_ERROR_DEVICE_LOST && !lostDevice_) {
                     lostDevice_ = true;
                     if (firstPresentError_ != VK_SUCCESS) {
@@ -1061,7 +1060,6 @@ private:
     VkSwapchainKHR swapChain_{ VK_NULL_HANDLE };
     VkSwapchainKHR pendingSwapChain_{ VK_NULL_HANDLE };
     VkSwapchainCreateInfoKHR pendingSwapInfo_{};
-    VkPipelineCache pipelineCache_{ VK_NULL_HANDLE };
     VkDescriptorPool descriptorPool_{ VK_NULL_HANDLE };
     std::array<ViewportInfo, 3> viewports_;
     int32_t drawViewport_{ -1 };
@@ -1095,7 +1093,6 @@ private:
     VkCreateInstanceHookType CreateInstanceHook_;
     VkCreateDeviceHookType CreateDeviceHook_;
     VkDestroyDeviceHookType DestroyDeviceHook_;
-    VkCreatePipelineCacheHookType CreatePipelineCacheHook_;
     VkCreateSwapchainKHRHookType CreateSwapchainKHRHook_;
     VkDestroySwapchainKHRHookType DestroySwapchainKHRHook_;
     VkQueuePresentKHRHookType QueuePresentKHRHook_;

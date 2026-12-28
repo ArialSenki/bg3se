@@ -15,11 +15,13 @@ void StatEnumerationCache::Build(RPGEnumeration const& enumeration)
 		maxValue = std::max(maxValue, kv.Value);
 	}
 
-	// Cap value list size in case the enum contains irrationally large values
-	maxValue = std::min(maxValue, (int32_t)enumeration.Values.size() * 10);
-	// Flag labels are one-based bit positions in a single 64-bit stat.
+	// Sparse flags can use any of the 64 bits, even with just one label.
+	// Keep index 0 for the no-flags sentinel.
 	if (RPGEnumeration::IsFlagType(enumeration.Name)) {
 		maxValue = std::min(maxValue, (int32_t)64);
+	} else {
+		// Cap ordinary enums with disproportionately large values.
+		maxValue = std::min(maxValue, (int32_t)enumeration.Values.size() * 10);
 	}
 	Labels.resize(maxValue + 1);
 

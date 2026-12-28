@@ -29,19 +29,14 @@ def get_most_recent_change():
     return os.path.getmtime('GameDefinitions/Events.inl')
 
 
-def get_definitions_generation_date():
-    enums_path = 'GameDefinitions/Generated/Events.inl'
-    if os.path.exists(enums_path):
-        return os.path.getmtime(enums_path)
-    else:
-        return 0
-
 os.makedirs('GameDefinitions/Generated', exist_ok=True)
 outputs = (
+    'GameDefinitions/Generated/Events.inl',
     'GameDefinitions/Generated/EventsMeta.h',
 )
-if (all(os.path.isfile(path) for path in outputs)
-        and max(get_most_recent_change(), os.path.getmtime(__file__)) < get_definitions_generation_date()):
+# An interrupted run may have updated only a subset of the generated files.
+latest_input = max(get_most_recent_change(), os.path.getmtime(__file__))
+if all(os.path.isfile(path) and os.path.getmtime(path) > latest_input for path in outputs):
     print("No event definition changes detected (based on file modification time); skipping generation step")
     exit(0)
 
@@ -49,14 +44,11 @@ if (all(os.path.isfile(path) for path in outputs)
 preprocessor = EventsPreprocessor()
 preprocessor.load_file('GameDefinitions/Events.inl')
 
-with open('GameDefinitions/Generated/Events.inl', 'w') as f:
-    f.write(preprocessor.lines)
-
 events_meta = '#pragma once\n'
 events_meta += 'BEGIN_SE()\n'
 events_meta += 'static constexpr int EventRegistrySize = ' + str(preprocessor.next_event_id) + ';\n'
 events_meta += 'END_SE()\n'
 
-with open('GameDefinitions/Generated/EventsMeta.h', 'w') as f:
-    f.write(events_meta)
-
+for path, contents in zip(outputs, (preprocessor.lines, events_meta)):
+    with open(path, 'w') as f:
+        f.write(contents)

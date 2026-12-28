@@ -742,21 +742,16 @@ def get_most_recent_change():
     return mtime
 
 
-def get_definitions_generation_date():
-    defs_path = 'GameDefinitions/Generated/PropertyMaps.inl'
-    if os.path.exists(defs_path):
-        return os.path.getmtime(defs_path)
-    else:
-        return 0
-
 os.makedirs('GameDefinitions/Generated', exist_ok=True)
 outputs = (
+    'GameDefinitions/Generated/PropertyMaps.inl',
     'GameDefinitions/Generated/PropertyMapNames.inl',
     'GameDefinitions/Generated/ComponentTypes.inl',
     'GameDefinitions/Generated/PropertyMapMeta.h',
 )
-if (all(os.path.isfile(path) for path in outputs)
-        and max(get_most_recent_change(), os.path.getmtime(__file__)) < get_definitions_generation_date()):
+# An interrupted run may have updated only a subset of the generated files.
+latest_input = max(get_most_recent_change(), os.path.getmtime(__file__))
+if all(os.path.isfile(path) and os.path.getmtime(path) > latest_input for path in outputs):
     print("No property map definition changes detected (based on file modification time); skipping generation step")
     exit(0)
 
@@ -791,60 +786,12 @@ for file in os.listdir('GameDefinitions/PropertyMaps'):
         preprocessor.load_file('GameDefinitions/PropertyMaps/' + file)
 
 
-cur_names = ''
-try:
-    with open('GameDefinitions/Generated/PropertyMapNames.inl', 'r') as f:
-        cur_names = f.read()
-except FileNotFoundError:
-    pass
-    
-cur_maps = ''
-try:
-    with open('GameDefinitions/Generated/PropertyMaps.inl', 'r') as f:
-        cur_maps = f.read()
-except FileNotFoundError:
-    pass
-    
-cur_components = ''
-try:
-    with open('GameDefinitions/Generated/ComponentTypes.inl', 'r') as f:
-        cur_components = f.read()
-except FileNotFoundError:
-    pass
-    
-cur_meta = ''
-try:
-    with open('GameDefinitions/Generated/PropertyMapMeta.h', 'r') as f:
-        cur_meta = f.read()
-except FileNotFoundError:
-    pass
-
-if cur_names != propmap_names + preprocessor.names:
-    with open('GameDefinitions/Generated/PropertyMapNames.inl', 'w') as f:
-        f.write(propmap_names + preprocessor.names)
-else:
-    print("No property map name changes detected")
-
-if cur_maps == propmap + preprocessor.lines:
-    print("No property map changes detected")
-
-# Always rewrite PropertyMaps.inl as change detection is based on that
-with open('GameDefinitions/Generated/PropertyMaps.inl', 'w') as f:
-    f.write(propmap + preprocessor.lines)
-
-if cur_components != component_names:
-    with open('GameDefinitions/Generated/ComponentTypes.inl', 'w') as f:
-        f.write(component_names)
-else:
-    print("No component changes detected")
-
 property_meta = '#pragma once\n'
 property_meta += 'BEGIN_SE()\n'
 property_meta += 'static constexpr int StructRegistrySize = ' + str(shared.next_struct_id) + ';\n'
 property_meta += 'END_SE()\n'
 
-if cur_meta != property_meta:
-    with open('GameDefinitions/Generated/PropertyMapMeta.h', 'w') as f:
-        f.write(property_meta)
-else:
-    print("No meta changes detected")
+contents = (propmap + preprocessor.lines, propmap_names + preprocessor.names, component_names, property_meta)
+for path, content in zip(outputs, contents):
+    with open(path, 'w') as f:
+        f.write(content)

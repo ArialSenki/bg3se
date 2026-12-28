@@ -1,5 +1,15 @@
 # Changelog
 
+## 34-fork.5-rc6
+
+Windows x64 release candidate under review. Install both DLLs together and back up your profile first.
+
+- User variables. If a cached write still has no entity GUID at flush time, discard that failed cache entry so assigning the same value after the GUID appears can save it. The original failed write still needs to be repeated.
+- Vulkan. Filter compute-only creation calls by enabled surface and swapchain extensions. Keep the bound game device across swapchain changes. Avoid borrowing another pipeline cache. Skip overlay rendering for swapchains without color attachment support.
+- Vulkan. Stop overlay submissions when a multi-swapchain present containing the active chain reports device loss. This does not restore a lost device or guarantee compatibility with every multi-device mod.
+- Stats. Preserve sparse flag labels through bit position 64 while keeping the ordinary enumeration size guard.
+- Build tools. Regenerate all outputs when any member of an event, enumeration or property map output set is missing or older than its inputs.
+
 ## 34-fork.5-rc5
 
 Local Windows x64 release candidate under review. Install both DLLs together.

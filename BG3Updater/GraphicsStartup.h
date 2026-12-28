@@ -4,6 +4,19 @@
 #include <cstring>
 #include <type_traits>
 
+// Compute-only Vulkan users can share the process with the game. A loader
+// trampoline alone does not establish that the caller enabled an extension.
+template <class CreateInfo>
+inline bool GraphicsExtensionEnabled(CreateInfo const* info, char const* name)
+{
+    if (!info || !info->ppEnabledExtensionNames) return false;
+    for (unsigned i = 0; i < info->enabledExtensionCount; ++i) {
+        auto ext = info->ppEnabledExtensionNames[i];
+        if (ext && std::strcmp(ext, name) == 0) return true;
+    }
+    return false;
+}
+
 struct GraphicsQueueRequest
 {
     unsigned family{}, count{}, flags{};
