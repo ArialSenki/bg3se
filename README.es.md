@@ -4,14 +4,16 @@
 
 Mantengo esta variante del [Script Extender de Norbyte](https://github.com/Norbyte/bg3se) para Baldur’s Gate 3. Carga las DLL desde tu equipo, funciona con gestores de mods y guarda los informes de fallos en tu PC.
 
-**[Descargar 34-fork.5-rc6](https://github.com/ArialSenki/bg3se/releases/tag/34-fork.5-rc6) · Versión principal en revisión.** Esta versión mejora la selección de dispositivos Vulkan, la carga de texturas virtuales y los eventos Lua. Permite volver a guardar un valor cuando la entidad ya tiene un GUID. Usa una partida aparte. Para tu campaña habitual sigue disponible [34-fork.4](https://github.com/ArialSenki/bg3se/releases/tag/34-fork.4). Aún falta probar sesiones completas, guardar y cargar partidas y el multijugador.
+**[Descargar 34-fork.5-rc7](https://github.com/ArialSenki/bg3se/releases/tag/34-fork.5-rc7) · Versión principal probada en el juego.** RC7 corrige la identidad de los temporizadores al recargar, las actualizaciones pendientes para jugadores que se incorporan tarde, las texturas desactualizadas y el inicio de la interfaz con DX11 y Vulkan. [Cambios detallados](CHANGELOG.md)
+
+Probé las DLL del paquete en el menú de BG3 con ambos motores a 3840 × 2160 de salida, calidad Ultra y DLSS Calidad. Cada ejecución superó 19 comprobaciones y 600 ciclos de ImGui. **Siguen en revisión el guardado en campaña, el multijugador real y las capas gráficas de terceros.** Las pruebas de guardado y red usaron servicios simulados. Usa una partida aparte. Para volver a una versión anterior sigue disponible [34-fork.4](https://github.com/ArialSenki/bg3se/releases/tag/34-fork.4).
 
 ## Cómo probar la RC en Windows x64
 
 Cierra el juego y guarda una copia de tu perfil, tus partidas, tus ajustes JSON, `DWrite.dll` y `BG3ScriptExtender.dll`. Desactiva la instalación anterior del Script Extender. En **Assets**, elige un solo ZIP y usa un único método de instalación.
 
 - **Instalación manual.** Copia ambas DLL desde la carpeta `bin` del ZIP normal a `Baldurs Gate 3\bin`.
-- **MO2 Revamped.** Instala el ZIP terminado en `-MO2.zip` como mod de tipo Root. Comprueba que ambas DLL aparecen en `Root/bin`.
+- **MO2 Revamped.** Instala el archivo MO2 Revamped de Nexus o el ZIP de GitHub terminado en `-MO2.zip` como mod de tipo Root. Comprueba que ambas DLL aparecen en `Root/bin`.
 
 El cargador funciona sin conexión. Para actualizar, cambia las dos DLL juntas y conserva los JSON. Mezclar versiones puede hacer que desaparezca la interfaz en Vulkan. Compara los dos archivos que usa el juego con las huellas de `SHA256SUMS.txt` del ZIP. Si usas Camera Unleashed, aparta `Mazzle_Camera_Unleasher.dll` de `bin\NativeMods` mientras uses esta variante. Guárdala para volver a la oficial.
 

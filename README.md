@@ -2,11 +2,13 @@
 
 [English](README.md) · [Español](README.es.md)
 
-**[Download 34-fork.5-rc6 · Under review](https://github.com/ArialSenki/bg3se/releases/tag/34-fork.5-rc6)** · [Install](#download-and-install) · [Release history](HISTORY.md) · [Get help](#troubleshooting-this-fork)
+**[Download 34-fork.5-rc7 · Tested in game](https://github.com/ArialSenki/bg3se/releases/tag/34-fork.5-rc7)** · [Install](#download-and-install) · [Release history](HISTORY.md) · [Get help](#troubleshooting-this-fork)
 
 I maintain this unofficial fork of [Norbyte’s Script Extender](https://github.com/Norbyte/bg3se) for Baldur’s Gate 3. It uses a local loader, works with mod managers and keeps crash reports on your PC. **All credit for the original Script Extender goes to Norbyte.** This fork is based on SE v34 at [`2aee1edc`](https://github.com/Norbyte/bg3se/commit/2aee1edcb5741b63b948a39f5f14e3f64d07b084).
 
-**RC6 is the main download and is still under review.** It improves Vulkan device selection, virtual texture loading and Lua callbacks. It also lets a repeated assignment succeed after an entity gains a GUID. Full sessions, saving and reloading, and multiplayer still need testing. [Detailed changelog](CHANGELOG.md)
+**RC7 is the main download.** It fixes persistent timer IDs, missed variable updates for clients that join late, stale virtual textures and overlay startup on DX11 and Vulkan. [Detailed changelog](CHANGELOG.md)
+
+I tested the packaged DLLs in the BG3 main menu on both renderers at 3840 × 2160 output, Ultra settings and DLSS Quality. Each run passed 19 checks and 600 ImGui cycles. **Campaign saves, live multiplayer and third-party graphics layers remain under review.** Save and networking tests used simulated services.
 
 Back up your profile and both DLLs and use a separate save. For an ongoing campaign, [34-fork.4](https://github.com/ArialSenki/bg3se/releases/tag/34-fork.4) is still available. To roll back, restore both older DLLs together.
 
@@ -35,8 +37,8 @@ Related upstream reports addressed by the fork include 248, 339, 408, 482, 509, 
 ## Download and install
 
 1. Close the game. Back up your game profile, saves, JSON settings and any existing loader. Disable any other Script Extender installation.
-2. Get the [34-fork.5-rc6 ZIP](https://github.com/ArialSenki/bg3se/releases/tag/34-fork.5-rc6) or the matching [Nexus Mods file](https://www.nexusmods.com/baldursgate3/mods/27294?tab=files). Pick the mod archive under **Assets**. GitHub’s source archives are for building.
-3. For manual installation, copy `bin\DWrite.dll` and `bin\BG3ScriptExtender.dll` into `Baldurs Gate 3\bin`. With MO2 Revamped, install the GitHub ZIP ending in `-MO2.zip` as a `Root/bin` mod. Use one method at a time.
+2. Get the [34-fork.5-rc7 ZIP](https://github.com/ArialSenki/bg3se/releases/tag/34-fork.5-rc7) or the matching [Nexus Mods file](https://www.nexusmods.com/baldursgate3/mods/27294?tab=files). Pick the mod archive under **Assets**. GitHub’s source archives are for building.
+3. For manual installation, copy `bin\DWrite.dll` and `bin\BG3ScriptExtender.dll` into `Baldurs Gate 3\bin`. With MO2 Revamped, install the Nexus MO2 Revamped file or the GitHub ZIP ending in `-MO2.zip` as a `Root/bin` mod. Use one method at a time.
 4. When updating, replace both DLLs together and keep your [JSON settings](#configuration). Mixing builds can prevent the Vulkan overlay from appearing. Compare both deployed files with `SHA256SUMS.txt` in your ZIP. If you use Camera Unleashed, see the note about Mazzle’s DLL [above](#what-is-different).
 
 **Upgrading from RC1?** Since RC3, unanswered network requests expire after ten minutes, even while the game is paused. Late replies do not run the callback. Since RC4, the extender ignores the global `MergeVirtualTextures` setting and keeps existing game tile sets.

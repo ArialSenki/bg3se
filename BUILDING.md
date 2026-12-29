@@ -2,7 +2,7 @@
 
 [Back to the fork](README.md) · [Identify a release](VERSIONS.md) · [Troubleshooting](TROUBLESHOOTING.md)
 
-If you just want to play, use both DLLs from the [published RC6 release](https://github.com/ArialSenki/bg3se/releases/tag/34-fork.5-rc6). These notes cover the local Windows x64 build of `34-fork.5-rc7`.
+If you just want to play, use both DLLs from the [published RC7 release](https://github.com/ArialSenki/bg3se/releases/tag/34-fork.5-rc7). These notes cover the local Windows x64 build of `34-fork.5-rc7`.
 
 ## Before you build
 
