@@ -37,7 +37,9 @@ Related upstream reports addressed by the fork include 248, 339, 408, 482, 509, 
 1. Close the game. Back up your game profile, saves, JSON settings and any existing loader. Disable any other Script Extender installation.
 2. Get the [34-fork.5-rc6 ZIP](https://github.com/ArialSenki/bg3se/releases/tag/34-fork.5-rc6) or the matching [Nexus Mods file](https://www.nexusmods.com/baldursgate3/mods/27294?tab=files). Pick the mod archive under **Assets**. GitHub’s source archives are for building.
 3. For manual installation, copy `bin\DWrite.dll` and `bin\BG3ScriptExtender.dll` into `Baldurs Gate 3\bin`. With MO2 Revamped, install the GitHub ZIP ending in `-MO2.zip` as a `Root/bin` mod. Use one method at a time.
-4. When updating, replace both DLLs together and keep your [JSON settings](#configuration). If you use Camera Unleashed, see the note about Mazzle’s DLL [above](#what-is-different).
+4. When updating, replace both DLLs together and keep your [JSON settings](#configuration). Mixing builds can prevent the Vulkan overlay from appearing. Compare both deployed files with `SHA256SUMS.txt` in your ZIP. If you use Camera Unleashed, see the note about Mazzle’s DLL [above](#what-is-different).
+
+**Upgrading from RC1?** Since RC3, unanswered network requests expire after ten minutes, even while the game is paused. Late replies do not run the callback. Since RC4, the extender ignores the global `MergeVirtualTextures` setting and keeps existing game tile sets.
 
 **To remove the fork**, disable its entry in your mod manager or remove the two files you installed manually. Restore the loader you backed up if another mod needs it. For the official extender, follow [Norbyte’s instructions](https://www.nexusmods.com/baldursgate3/mods/2172). Check the requirements of your save’s mods before loading it with a different extender.
 
@@ -49,7 +51,7 @@ If an older build seems to load, check the copy of `DWrite.dll` your manager dep
 
 ## Configuration
 
-Settings are read from `ScriptExtenderSettings.json` next to the game exe.
+Place `ScriptExtenderSettings.json` next to the game executable in `bin`. If the file is missing there, the extender looks in the game’s working directory. The loader uses the same search order for the graphics profile. A launcher or mod manager can change that directory.
 
 ### Profiles and gameplay
 
@@ -71,16 +73,18 @@ Settings are read from `ScriptExtenderSettings.json` next to the game exe.
 
 - **`EnableLogging`** (boolean, default `false`)  
   Logs Osiris activity (rule evaluation, queries, etc.) to a file.
+- **`ConsoleLogFile`** (boolean, default `true`)<br>
+  Writes the startup console log to `%LOCALAPPDATA%\BG3ScriptExtender\Extender.log`. The previous log is `Extender.prev.log`.
 - **`LogRuntime`** (boolean, default `false`)  
-  Logs the extender console and script output to a file.
+  Continues console and script output in a timestamped `Extender Runtime` file under `LogDirectory`.
 - **`LogCompile`** (boolean, default `false`)  
   Logs Osiris story compilation to a file.
 - **`LogFailedCompile`** (boolean, default `true`)  
   Logs errors during Osiris story compilation to a file.
 - **`VerboseLog`** (boolean, default `false`)  
   Writes the extender's internal trace (script paths, Lua resets, network handshake) to the log.
-- **`LogDirectory`** (string, default `My Documents\OsirisLogs`)  
-  Folder for the Osiris logs.
+- **`LogDirectory`** (string, default empty)<br>
+  Folder for Osiris and runtime logs. When empty, the extender uses `Script Extender Logs` under the game’s active user profile.
 - **`SendCrashReports`** (boolean, default `true`)  
   After an extender crash, writes `LastCrash.dmp` and `LastCrash.txt` to `%LOCALAPPDATA%\BG3ScriptExtender`. Nothing is uploaded.
 

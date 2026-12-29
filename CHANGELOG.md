@@ -1,5 +1,37 @@
 # Changelog
 
+## 34-fork.5-rc7
+
+Windows x64 release candidate under review. Install both DLLs together, keep your JSON settings and test on a separate save. Keep a backup of your profile and the previous pair.
+
+### Saves, timers and multiplayer
+
+- Save persistent timer handles and the next sequence value. Canceling a paused timer after a reload now targets the same timer even when a different timer was removed before saving. Restored timers can be inspected, canceled, paused or resumed before the first tick.
+- Assign new IDs to old saves without handles and to invalid or duplicate records. The existing owner keeps its ID. A mod cannot recover a handle omitted from an older save by reloading it.
+- Invalidate rejected cached Lua writes for both entity and mod variables. After serialization fails, the next read returns the last committed value or nil. A missing GUID still requires a new write once the entity has a GUID.
+- Remember missed variable keys per connected client until the client reports support. Send the latest eligible value, including deletions, without repeating a broadcast to other clients. Clear pending keys on disconnect or reset.
+- Check the serialized message size before sending an oversized entry. Preserve the existing wire format and 1,048,575-byte limit. Log a rejected entry, keep it dirty and retry after a new write or explicit MarkDirty.
+
+### DX11 and Vulkan
+
+- Resolve automatic DXGI dimensions from the actual swapchain, retry transient descriptor failures and retain a usable UI scale. Skip test presents and discard stale frames on resize or replacement.
+- Prefer the SDL game window to additional swapchains on the same D3D11 device. During startup, protect a foreground game window from background helpers. If multiple windows exist before focus can be determined the initial selection remains best effort.
+- Track up to eight surface instances and eight device candidates during Vulkan startup. Match physical devices when instances overlap. Select the first eligible color swapchain and retain its device across recreation. A second full-size rendering window presenting first remains ambiguous.
+- Carry Vulkan candidates through the loader handoff. Release stale records on destruction and accept both earlier handoff sizes. Install the matched pair to use all startup fixes.
+
+### Lua, data and resources
+
+- Fix circular queue copy construction, assignment and growth when the inserted element comes from the same queue. Preserve FIFO order and clean up temporary storage on failure.
+- Match the actual Lua proxy types for collection assignments, including AnimationSet.Entries and SkeletonSlots remaps. Update EntityHandle completion entries and boolean return annotations.
+- Preserve unlabeled flag bits when editing and reassigning the same Lua name table for the same flag type. A fresh table still replaces the entire mask. Use an empty new table to clear it.
+- Reject out-of-range path coordinates before computing a tile index. Clear prior request data on reuse, initialize missing origin and height values and retain explicit surface influences for the active request.
+- Validate virtual texture inputs and the page data consumed by mip generation. Rebuild when inputs change at the same path or outputs disappear or change size. Retry incomplete merges, failed writes and failed mip generation on the next load.
+- Refresh cached GUIDs when sources or merged outputs change. Preserve live resource slots and mappings owned by other paths. Output validation by size does not detect an unrelated same-size replacement.
+
+### Build and distribution
+
+- Propagate failures from dependency setup, pre-build generators and release scripts. Validate the x64 DLL pair and stage separate manual and MO2 Revamped archives. Update build instructions, release templates and installation guidance.
+
 ## 34-fork.5-rc6
 
 Windows x64 release candidate under review. Install both DLLs together and back up your profile first.

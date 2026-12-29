@@ -83,11 +83,10 @@
       <Command>if defined BG3_BIN_DIR copy /Y "$(TargetPath)" "%BG3_BIN_DIR%\BG3ScriptExtender.dll"</Command>
     </PostBuildEvent>
     <PreBuildEvent>
-      <Command>python make_enumerations.py
-python make_events.py
-python make_property_map.py
-rem $(SolutionDir)External\protoc\bin\protoc --proto_path=$(ProjectDir)Extender\Shared --cpp_out=$(ProjectDir)Extender\Shared $(ProjectDir)Extender\Shared\ExtenderProtocol.proto
-$(SolutionDir)x64\Debug\ResourceBundler.exe "$(ProjectDir)LuaScripts" "$(ProjectDir)Lua.bundle"</Command>
+      <Command>call "$(ProjectDir)..\generate-property-maps.bat"
+if not "%errorlevel%"=="0" exit /b %errorlevel%
+"$(SolutionDir)x64\Debug\ResourceBundler.exe" "$(ProjectDir)LuaScripts" "$(ProjectDir)Lua.bundle"
+if not "%errorlevel%"=="0" exit /b %errorlevel%</Command>
     </PreBuildEvent>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Game Release|x64'">
@@ -119,11 +118,12 @@ $(SolutionDir)x64\Debug\ResourceBundler.exe "$(ProjectDir)LuaScripts" "$(Project
       <DelayLoadDLLs>vulkan-1.dll;d3dcompiler_47.dll;%(DelayLoadDLLs)</DelayLoadDLLs>
     </Link>
     <PreBuildEvent>
-      <Command>python make_enumerations.py
-python make_events.py
-python make_property_map.py
-$(SolutionDir)External\protoc\bin\protoc --proto_path=$(ProjectDir)Extender\Shared --cpp_out=$(ProjectDir)Extender\Shared $(ProjectDir)Extender\Shared\ExtenderProtocol.proto
-$(SolutionDir)x64\Release\ResourceBundler.exe "$(ProjectDir)LuaScripts" "$(ProjectDir)Lua.bundle"</Command>
+      <Command>call "$(ProjectDir)..\generate-property-maps.bat"
+if not "%errorlevel%"=="0" exit /b %errorlevel%
+call "$(ProjectDir)..\generate-proto.bat"
+if not "%errorlevel%"=="0" exit /b %errorlevel%
+"$(SolutionDir)x64\Release\ResourceBundler.exe" "$(ProjectDir)LuaScripts" "$(ProjectDir)Lua.bundle"
+if not "%errorlevel%"=="0" exit /b %errorlevel%</Command>
     </PreBuildEvent>
     <PostBuildEvent>
       <Command>if defined BG3_BIN_DIR copy /Y "$(TargetPath)" "%BG3_BIN_DIR%\BG3ScriptExtender.dll"</Command>

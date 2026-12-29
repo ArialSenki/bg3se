@@ -1,5 +1,6 @@
 #pragma once
 
+#include <map>
 #include <queue>
 
 /// <lua_module>Timer</lua_module>
@@ -20,6 +21,7 @@ public:
         float Repeat{ .0f };
         uint32_t InvokeId{ 0 };
         bool Paused{ false };
+        bool PendingRestore{ false };
         TimerHandle Handle{ 0 };
 
         void SavegameVisit(ObjectVisitor* visitor);
@@ -88,11 +90,15 @@ private:
     }
 
     SaltedPool<EphemeralTimer, uint64_t, uint32_t, 22, 29> ephemeralTimers_;
-    SaltedPool<PersistentTimer, uint64_t, uint32_t, 22, 29> persistentTimers_;
+    // The full public handle is the key, independent of save order or pool slots.
+    std::map<TimerHandle, PersistentTimer> persistentTimers_;
     HashMap<FixedString, LuaDelegate<void(RegistryEntry, TimerHandle)>> persistentCallbacks_;
     std::priority_queue<TimerQueueEntry, Vector<TimerQueueEntry>, std::greater<TimerQueueEntry>> queue_;
-    Array<PersistentTimer> pendingRestore_;
+    Array<TimerHandle> pendingRestore_;
     Array<TimerHandle> pendingRepeat_;
+
+    static constexpr uint64_t PersistentIdMask = (1ull << 51) - 1;
+    uint64_t nextPersistentId_{ 0 };
 
     State& state_;
     DeferredLuaDelegateQueue& eventQueue_;
@@ -106,7 +112,8 @@ private:
     void RepeatOrReleaseTimer(BaseTimer& timer);
     void QueueTimer(BaseTimer const& timer);
     void OffsetTimers(double time);
-    TimerHandle RestorePersistent(PersistentTimer const& timer);
+    TimerHandle AllocatePersistentHandle();
+    void RestorePersistent(PersistentTimer&& timer);
 };
 
 class TimerSystem

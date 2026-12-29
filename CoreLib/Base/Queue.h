@@ -1,6 +1,8 @@
 #pragma once
 
 #include <CoreLib/Base/BaseArray.h>
+#include <algorithm>
+#include <utility>
 
 BEGIN_SE()
 
@@ -266,7 +268,13 @@ public:
     void push_back(T const& value)
     {
         if (capacity_ == 0 || (size_ > 0 && readIndex_ == writeIndex_)) {
-            resize(capacity_increment());
+            // value may refer to a live element of this queue.
+            auto grown = copy_with_capacity(capacity_increment());
+            grown.buf_[grown.size_] = value;
+            ++grown.size_;
+            grown.writeIndex_ = grown.size_ < grown.capacity_ ? (difference_type)grown.size_ : 0;
+            *this = std::move(grown);
+            return;
         }
 
         if (size_ == 0) {
@@ -305,36 +313,7 @@ public:
 
     void resize(size_type newCapacity)
     {
-        auto newBuf = GameAllocArray<T>(newCapacity);
-        auto itemsToCopy = (int32_t)std::min(size_, newCapacity);
-
-        if (itemsToCopy > 0) {
-            if (readIndex_ < writeIndex_) {
-                int32_t wr = 0;
-                for (int32_t i = readIndex_; i < writeIndex_ && wr < itemsToCopy; i++, wr++) {
-                    newBuf[wr] = buf_[i];
-                }
-            } else {
-                int32_t wr = 0;
-                for (int32_t i = readIndex_; i < (int32_t)capacity_ && wr < itemsToCopy; i++, wr++) {
-                    newBuf[wr] = buf_[i];
-                }
-
-                for (int32_t i = 0; i < writeIndex_ && wr < itemsToCopy; i++, wr++) {
-                    newBuf[wr] = buf_[i];
-                }
-            }
-        }
-
-        if (buf_ != nullptr) {
-            GameDeleteArray<T>(buf_, capacity_);
-        }
-
-        buf_ = newBuf;
-        capacity_ = newCapacity;
-        size_ = std::min(size_, capacity_);
-        readIndex_ = 0;
-        writeIndex_ = (size_ < capacity_) ? (difference_type)size_ : 0;
+        *this = copy_with_capacity(newCapacity);
     }
 
     void clear()
@@ -358,14 +337,28 @@ private:
 
     void copy_from(Queue const& a)
     {
-        readIndex_ = a.readIndex_;
-        writeIndex_ = a.writeIndex_;
-
-        reallocate(a.capacity_);
-        size_ = a.size_;
-        for (size_type i = 0; i < capacity_; i++) {
-            buf_[i] = a.buf_[i];
+        if (this != &a) {
+            *this = a.copy_with_capacity(a.capacity_);
         }
+    }
+
+    Queue copy_with_capacity(size_type capacity) const
+    {
+        Queue copy;
+        if (capacity == 0) return copy;
+
+        copy.buf_ = GameAllocArray<T>(capacity);
+        copy.capacity_ = capacity;
+        copy.size_ = std::min(size_, capacity);
+        if (copy.size_ > 0) {
+            // Copy only the live FIFO range, which may wrap around the buffer.
+            auto first = std::min(copy.size_, capacity_ - (size_type)readIndex_);
+            std::copy_n(buf_ + readIndex_, first, copy.buf_);
+            std::copy_n(buf_, copy.size_ - first, copy.buf_ + first);
+        }
+        copy.readIndex_ = 0;
+        copy.writeIndex_ = copy.size_ < capacity ? (difference_type)copy.size_ : 0;
+        return copy;
     }
 
     size_type capacity_increment() const

@@ -5,7 +5,7 @@
 #include <Extender/Client/IMGUI/TextureMirror.inl>
 #include <Extender/ScriptExtender.h>
 #include <CoreLib/Wrappers.h>
-#include <BG3Updater/GraphicsStartup.h>
+#include <BG3Updater/VulkanOwnership.h>
 #include <vulkan/vulkan.h>
 #include <imgui.h>
 #include <backends/imgui_impl_vulkan.h>
@@ -18,6 +18,7 @@ BEGIN_SE()
     Vk##name##HookType* Vk##name##HookType::gHook;
 
 VK_HOOK(CreateInstance)
+VK_HOOK(DestroyInstance)
 VK_HOOK(CreateDevice)
 VK_HOOK(DestroyDevice)
 VK_HOOK(CreateSwapchainKHR)
@@ -66,6 +67,7 @@ public:
         DetourTransactionCommit();
 
         CreateInstanceHook_.SetPostHook(&VulkanBackend::vkCreateInstanceHooked, this);
+        DestroyInstanceHook_.SetPreHook(&VulkanBackend::vkDestroyInstanceHooked, this);
         CreateDeviceHook_.SetPostHook(&VulkanBackend::vkCreateDeviceHooked, this);
         DestroyDeviceHook_.SetPreHook(&VulkanBackend::vkDestroyDeviceHooked, this);
         CreateSwapchainKHRHook_.SetPostHook(&VulkanBackend::vkCreateSwapchainKHRHooked, this);
@@ -75,7 +77,7 @@ public:
         auto early = TakeGraphicsStartupState();
         if (early.instance) {
             DEBUG("Vulkan: adopting startup instance (device %d, swapchain %d)", early.device != nullptr, early.chain != nullptr);
-            BindInstance(static_cast<VkInstance>(early.instance));
+            BindInstance(static_cast<VkInstance>(early.instance), &early.candidates);
             if (early.device) {
                 BindDevice(static_cast<VkPhysicalDevice>(early.physical), static_cast<VkDevice>(early.device), early.queues);
                 if (early.chain && device_ == static_cast<VkDevice>(early.device)) {
@@ -83,8 +85,19 @@ public:
                     info.imageExtent = { early.width, early.height };
                     info.imageArrayLayers = early.layers;
                     info.imageFormat = static_cast<VkFormat>(early.format);
+                    candidates_.selected = device_;
                     swapChain_ = static_cast<VkSwapchainKHR>(early.chain);
                     TrackSwapChain(info);
+                }
+            }
+            // The first provisional device may have disappeared before the
+            // handoff. Arm swapchain hooks for any remaining live candidate.
+            if (!device_ && !early.candidates.selected) {
+                for (auto const& entry : early.candidates.devices) {
+                    if (!entry.device || entry.device == early.device) continue;
+                    BindDevice(static_cast<VkPhysicalDevice>(entry.physical),
+                        static_cast<VkDevice>(entry.device), entry.queues);
+                    if (device_) break;
                 }
             }
         }
@@ -99,6 +112,7 @@ public:
         DetourTransactionBegin();
         DetourUpdateThread(GetCurrentThread());
         CreateInstanceHook_.Unwrap();
+        DestroyInstanceHook_.Unwrap();
         CreateDeviceHook_.Unwrap();
         DestroyDeviceHook_.Unwrap();
         CreateSwapchainKHRHook_.Unwrap();
@@ -390,10 +404,18 @@ private:
         BindInstance(*pInstance);
     }
 
-    void BindInstance(VkInstance instance)
+    void vkDestroyInstanceHooked(VkInstance instance, const VkAllocationCallbacks*)
     {
         std::lock_guard _(globalResourceLock_);
-        // Keep the game instance through swapchain recreation on this device.
+        candidates_.DropInstance(instance);
+        if (instance == instance_) instance_ = VK_NULL_HANDLE;
+    }
+
+    void BindInstance(VkInstance instance, GraphicsCandidates const* startup = nullptr)
+    {
+        std::lock_guard _(globalResourceLock_);
+        if (startup) candidates_ = *startup;
+        if (!candidates_.AddInstance(instance)) return;
         if (device_) return;
         instance_ = instance;
 
@@ -404,6 +426,7 @@ private:
             DetourUpdateThread(GetCurrentThread());
             auto createDevice = vkGetInstanceProcAddr(instance_, "vkCreateDevice");
             auto destroyDevice = vkGetInstanceProcAddr(instance_, "vkDestroyDevice");
+            DestroyInstanceHook_.Wrap(vkGetInstanceProcAddr(instance_, "vkDestroyInstance"));
             CreateDeviceHook_.Wrap(createDevice);
             DestroyDeviceHook_.Wrap(destroyDevice);
             DetourTransactionCommit();
@@ -499,8 +522,17 @@ private:
     void BindDevice(VkPhysicalDevice physicalDevice, VkDevice device, GraphicsStartupQueues const& requests)
     {
         std::lock_guard _(globalResourceLock_);
-        // A secondary device cannot take over, even between swapchains.
-        if (device_) return;
+        if (candidates_.selected && candidates_.selected != device) return;
+        auto known = candidates_.Find(device);
+        auto owner = known ? static_cast<VkInstance>(known->instance)
+            : FindVulkanOwner(candidates_, physicalDevice, vkGetInstanceProcAddr);
+        if (!owner || !candidates_.Remember(owner, physicalDevice, device, requests)) return;
+        if (!device_) SelectDevice(owner, physicalDevice, device, requests);
+    }
+
+    void SelectDevice(VkInstance owner, VkPhysicalDevice physicalDevice, VkDevice device,
+        GraphicsStartupQueues const& requests)
+    {
         auto createSwapchainKHR = reinterpret_cast<PFN_vkCreateSwapchainKHR>(vkGetDeviceProcAddr(device, "vkCreateSwapchainKHR"));
         auto destroySwapchainKHR = reinterpret_cast<PFN_vkDestroySwapchainKHR>(vkGetDeviceProcAddr(device, "vkDestroySwapchainKHR"));
         auto queuePresentKHR = reinterpret_cast<PFN_vkQueuePresentKHR>(vkGetDeviceProcAddr(device, "vkQueuePresentKHR"));
@@ -515,6 +547,7 @@ private:
             return;
         }
 
+        instance_ = owner;
         graphicsQueues_ = std::move(queues);
         renderQueue_ = VK_NULL_HANDLE;
         physicalDevice_ = physicalDevice;
@@ -539,6 +572,7 @@ private:
     void vkDestroyDeviceHooked(VkDevice device, const VkAllocationCallbacks* pAllocator)
     {
         std::lock_guard _(globalResourceLock_);
+        candidates_.Forget(device);
         if (device != device_) return;
         IMGUI_DEBUG("VK device destroyed");
 
@@ -564,9 +598,20 @@ private:
         VkSwapchainKHR* pSwapchain,
         VkResult result)
     {
-        if (result != VK_SUCCESS) return;
+        if (result != VK_SUCCESS || !pCreateInfo || !pSwapchain || !*pSwapchain) return;
 
         std::lock_guard _(globalResourceLock_);
+        if (!candidates_.selected
+            && (pCreateInfo->imageExtent.width <= 32 || pCreateInfo->imageExtent.height <= 32)) return;
+        // The first suitable chain decides between provisional devices. Keep
+        // that choice across resizes until its device is destroyed.
+        if (device != device_ && !candidates_.selected
+            && (pCreateInfo->imageUsage & VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT)) {
+            if (auto entry = candidates_.Find(device)) {
+                SelectDevice(static_cast<VkInstance>(entry->instance),
+                    static_cast<VkPhysicalDevice>(entry->physical), device, entry->queues);
+            }
+        }
         if (device != device_) return;
         if (!(pCreateInfo->imageUsage & VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT)) {
             if (pendingSwapChain_ && pCreateInfo->oldSwapchain == pendingSwapChain_) {
@@ -587,6 +632,7 @@ private:
             }
             return;
         }
+        candidates_.selected = device;
         swapChain_ = *pSwapchain;
         TrackSwapChain(*pCreateInfo);
     }
@@ -1045,6 +1091,7 @@ private:
     }
 
     IMGUIManager& ui_;
+    GraphicsCandidates candidates_{};
     VkInstance instance_{ VK_NULL_HANDLE };
     VkPhysicalDevice physicalDevice_{ VK_NULL_HANDLE };
     VkDevice device_{ VK_NULL_HANDLE };
@@ -1091,6 +1138,7 @@ private:
     uint32_t drawGeneration_{ 0 };
 
     VkCreateInstanceHookType CreateInstanceHook_;
+    VkDestroyInstanceHookType DestroyInstanceHook_;
     VkCreateDeviceHookType CreateDeviceHook_;
     VkDestroyDeviceHookType DestroyDeviceHook_;
     VkCreateSwapchainKHRHookType CreateSwapchainKHRHook_;

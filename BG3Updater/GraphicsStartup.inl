@@ -1,5 +1,5 @@
 #pragma once
-#include "GraphicsStartup.h"
+#include "VulkanOwnership.h"
 #include <dxgi1_2.h>
 #include <d3d11.h>
 #include <vulkan/vulkan.h>
@@ -105,8 +105,18 @@ class GraphicsStartup
         ID3D11Device* device{};
         if (FAILED((*out)->GetDevice(IID_PPV_ARGS(&device)))) return;
         device->Release();
+        auto previous = static_cast<IDXGISwapChain1*>(state_.dxgiChain);
+        if (previous) {
+            HWND current{};
+            if (SUCCEEDED(previous->GetHwnd(&current)) && current != window && IsWindow(current)) {
+                // A background helper must not replace the foreground game
+                // while the extender is still loading.
+                if (GetForegroundWindow() == current
+                    || (IsWindowVisible(current) && !IsWindowVisible(window))) return;
+            }
+        }
         (*out)->AddRef();
-        if (state_.dxgiChain) static_cast<IDXGISwapChain1*>(state_.dxgiChain)->Release();
+        if (previous) previous->Release();
         state_.dxgiChain = *out;
     }
 
@@ -115,8 +125,8 @@ class GraphicsStartup
         if (result != VK_SUCCESS || !out || !*out
             || !GraphicsExtensionEnabled(info, VK_KHR_SURFACE_EXTENSION_NAME)) return;
         std::lock_guard lock(mutex_);
-        if (state_.device) return;
-        state_.instance = *out;
+        if (!state_.candidates.AddInstance(*out)) return;
+        if (!state_.device) state_.instance = *out;
         auto create = getInstance_(*out, "vkCreateDevice");
         auto destroy = getInstance_(*out, "vkDestroyInstance");
         auto destroyDevice = getInstance_(*out, "vkDestroyDevice");
@@ -129,6 +139,7 @@ class GraphicsStartup
             dropDevice_.Wrap(destroyDevice);
             dropDevice_.SetPreHook(&GraphicsStartup::DropDevice, this);
         }, device_, dropInstance_, dropDevice_)) {
+            state_.candidates.DropInstance(*out);
             state_.instance = nullptr;
         }
     }
@@ -138,15 +149,21 @@ class GraphicsStartup
         if (result != VK_SUCCESS || !out || !*out
             || !GraphicsExtensionEnabled(info, VK_KHR_SWAPCHAIN_EXTENSION_NAME)) return;
         std::lock_guard lock(mutex_);
-        if (!state_.instance || state_.device) return;
-        auto get = reinterpret_cast<PFN_vkGetDeviceProcAddr>(getInstance_(static_cast<VkInstance>(state_.instance), "vkGetDeviceProcAddr"));
+        if (state_.candidates.selected) return;
+        auto owner = FindVulkanOwner(state_.candidates, physical, getInstance_);
+        if (!owner) return;
+        auto get = reinterpret_cast<PFN_vkGetDeviceProcAddr>(getInstance_(owner, "vkGetDeviceProcAddr"));
         if (!get) return;
         auto create = get(*out, "vkCreateSwapchainKHR");
         auto destroy = get(*out, "vkDestroySwapchainKHR");
         if (!create || !destroy) return;
+        GraphicsStartupQueues requests{};
+        requests.Capture(info);
+        if (!state_.candidates.Remember(owner, physical, *out, requests) || state_.device) return;
+        state_.instance = owner;
         state_.physical = physical;
         state_.device = *out;
-        state_.queues.Capture(info);
+        state_.queues = requests;
         if (chain_.IsWrapped()) return;
         if (!AttachStartupHooks([&] {
             chain_.Wrap(create);
@@ -154,6 +171,7 @@ class GraphicsStartup
             dropChain_.Wrap(destroy);
             dropChain_.SetPreHook(&GraphicsStartup::DropChain, this);
         }, chain_, dropChain_)) {
+            state_.candidates.Forget(*out);
             state_.physical = nullptr;
             state_.device = nullptr;
             state_.queues = {};
@@ -164,7 +182,15 @@ class GraphicsStartup
     {
         if (result != VK_SUCCESS || !out || !info || info->imageExtent.width <= 32 || info->imageExtent.height <= 32) return;
         std::lock_guard lock(mutex_);
-        if (device != state_.device || !(info->imageUsage & VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT)) return;
+        if (!*out || !(info->imageUsage & VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT)) return;
+        if (state_.candidates.selected && state_.candidates.selected != device) return;
+        auto entry = state_.candidates.Find(device);
+        if (!entry || (state_.chain && info->oldSwapchain != state_.chain)) return;
+        state_.candidates.selected = device;
+        state_.instance = entry->instance;
+        state_.physical = entry->physical;
+        state_.device = device;
+        state_.queues = entry->queues;
         state_.chain = *out;
         state_.width = info->imageExtent.width;
         state_.height = info->imageExtent.height;
@@ -181,6 +207,7 @@ class GraphicsStartup
     void DropDevice(VkDevice device, VkAllocationCallbacks const*)
     {
         std::lock_guard lock(mutex_);
+        state_.candidates.Forget(device);
         if (device == state_.device) {
             state_.device = state_.physical = state_.chain = nullptr;
             state_.queues = {};
@@ -190,7 +217,12 @@ class GraphicsStartup
     void DropInstance(VkInstance instance, VkAllocationCallbacks const*)
     {
         std::lock_guard lock(mutex_);
-        if (instance == state_.instance) state_ = {};
+        state_.candidates.DropInstance(instance);
+        if (instance == state_.instance) {
+            state_.device = state_.physical = state_.chain = state_.instance = nullptr;
+            state_.queues = {};
+            for (auto i : state_.candidates.instances) if (i) state_.instance = i;
+        }
     }
 
 public:
@@ -251,7 +283,7 @@ static GraphicsStartup graphicsStartup;
 
 extern "C" __declspec(dllexport) void SEUpdaterTakeGraphicsStartup(GraphicsStartupState* state, size_t size)
 {
-    if (!state || (size != sizeof(*state) && size != GraphicsStartupLegacySize)) return;
+    if (!state || (size != sizeof(*state) && size != GraphicsStartupQueueSize && size != GraphicsStartupLegacySize)) return;
     auto snapshot = graphicsStartup.Take();
     std::memcpy(state, &snapshot, size);
 }

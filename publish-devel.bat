@@ -1,2 +1,3 @@
-powershell -ExecutionPolicy Bypass .\publish.ps1 Devel
-pause
+@echo off
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0publish.ps1" Devel %*
+exit /b %errorlevel%

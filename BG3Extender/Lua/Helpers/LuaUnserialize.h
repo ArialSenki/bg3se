@@ -175,7 +175,7 @@ PropertyOperationResult UnserializeArrayFromUserdata(lua_State* L, int index, Mi
         return PropertyOperationResult::UnsupportedType;
     } else {
         StackCheck _(L);
-        auto arr = ArrayProxyMetatable::Get<DynamicArrayProxyImpl<MiniCompactSet<TK>, TK, 8>>(L, index);
+        auto arr = ArrayProxyMetatable::Get<DynamicArrayProxyImpl<MiniCompactSet<TK>, TK, 9>>(L, index);
         if (obj != arr) *obj = *arr;
         return PropertyOperationResult::Success;
     }
@@ -215,7 +215,7 @@ PropertyOperationResult UnserializeArrayFromUserdata(lua_State* L, int index, Qu
         return PropertyOperationResult::UnsupportedType;
     } else {
         StackCheck _(L);
-        auto arr = ArrayProxyMetatable::Get<DynamicArrayProxyImpl<Queue<TK>, TK, 6>>(L, index);
+        auto arr = ArrayProxyMetatable::Get<DynamicArrayProxyImpl<Queue<TK>, TK, 7>>(L, index);
         if (obj != arr) *obj = *arr;
         return PropertyOperationResult::Success;
     }
@@ -267,7 +267,7 @@ PropertyOperationResult UnserializeArrayFromUserdata(lua_State* L, int index, No
         return PropertyOperationResult::UnsupportedType;
     } else {
         StackCheck _(L);
-        auto arr = ArrayProxyMetatable::Get<DynamicArrayProxyImpl<Noesis::Vector<TK, N>, TK, 7>>(L, index);
+        auto arr = ArrayProxyMetatable::Get<DynamicNoesisArrayProxyImpl<Noesis::Vector<TK, N>, TK, 7>>(L, index);
         if (obj != arr) *obj = *arr;
         return PropertyOperationResult::Success;
     }

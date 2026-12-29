@@ -54,6 +54,33 @@ void NetworkManager::Reset()
 {
     peerVersions_.clear();
     warnedPeers_.clear();
+    pendingUserVars_.clear();
+    unsupportedPeers_.clear();
+}
+
+void NetworkManager::OnResetExtensionState()
+{
+    net::BaseNetworkManager::OnResetExtensionState();
+    pendingUserVars_.clear();
+}
+
+void NetworkManager::Update()
+{
+    auto server = GetServer();
+    if (server) {
+        auto disconnected = [server](PeerId id) {
+            return server->ConnectedPeerIds.find(id) == server->ConnectedPeerIds.end();
+        };
+        std::erase_if(pendingUserVars_, [&](auto const& entry) {
+            return (entry.second.EntityVars.empty() && entry.second.ModuleVars.empty())
+                || disconnected(entry.first);
+        });
+        std::erase_if(peerVersions_, [&](auto const& entry) { return disconnected(entry.first); });
+        std::erase_if(warnedPeers_, disconnected);
+        std::erase_if(unsupportedPeers_, disconnected);
+    }
+
+    net::BaseNetworkManager::Update();
 }
 
 bool NetworkManager::LocalPeerOnly() const
@@ -103,11 +130,19 @@ void NetworkManager::WarnUnsupportedPeer(PeerId peerId)
 
 void NetworkManager::OnClientConnectMessage(net::MessageContext* context, net::ClientConnectMessage* msg)
 {
+    // A peer ID can be reused before the next network update.
+    auto peerId = context->UserID.GetPeerId();
+    peerVersions_.erase(peerId);
+    warnedPeers_.erase(peerId);
+    pendingUserVars_.erase(peerId);
     if (!msg->Build.contains(" Extender")) {
+        unsupportedPeers_.insert(peerId);
         DEBUG("No extender trailer found in ClientConnect message");
     } else if (!msg->Build.contains(" Extender_0")) {
+        unsupportedPeers_.insert(peerId);
         WARN("Extender signature incorrect in ClientConnect message");
     } else {
+        unsupportedPeers_.erase(peerId);
         DEBUG("Sending ExtenderHello to client");
         ExtendNetworking();
         auto helloMsg = GetFreeMessage();
@@ -219,6 +254,32 @@ void NetworkManager::Broadcast(net::ExtenderMessage * msg, UserId excludeUserId,
     server->SendMessageMultiPeerMoveIds(peerIds, msg, (TPeerId)excludeUserId.GetPeerId());
 }
 
+NetworkManager::PendingUserVars* NetworkManager::GetPendingUserVars(PeerId peerId)
+{
+    auto it = pendingUserVars_.find(peerId);
+    return it != pendingUserVars_.end() ? &it->second : nullptr;
+}
+
+void NetworkManager::TrackUserVars(PeerId peerId, net::MsgUserVars const& vars, bool sent)
+{
+    auto pending = GetPendingUserVars(peerId);
+    if (!pending) {
+        if (sent || unsupportedPeers_.contains(peerId)) return;
+        pending = &pendingUserVars_[peerId];
+    }
+
+    for (auto const& var : vars.vars()) {
+        auto& keys = var.type() == net::MODULE_VAR ? pending->ModuleVars : pending->EntityVars;
+        PendingUserVars::Key key{ Guid{{ var.uuid1(), var.uuid2() }}, FixedString(var.key()) };
+        if (sent) {
+            // A normal broadcast after Hello supersedes a pending replay.
+            keys.erase(key);
+        } else {
+            keys.insert(std::move(key));
+        }
+    }
+}
+
 void NetworkManager::BroadcastToConnectedPeers(net::ExtenderMessage* msg, UserId excludeUserId, bool excludeLocalPeer)
 {
     auto server = GetServer();
@@ -226,10 +287,13 @@ void NetworkManager::BroadcastToConnectedPeers(net::ExtenderMessage* msg, UserId
 
     Array<PeerId> peerIds;
     for (auto peerId : server->ConnectedPeerIds) {
-        if (CanSendExtenderMessages(peerId)) {
-            if (peerId != (PeerId)server->LocalPeerId || !excludeLocalPeer) {
-                peerIds.push_back(peerId);
-            }
+        if (peerId == excludeUserId.GetPeerId() || (excludeLocalPeer && peerId == server->LocalPeerId)) continue;
+        auto ready = CanSendExtenderMessages(peerId);
+        if (msg->GetMessage().has_user_vars()) {
+            TrackUserVars(peerId, msg->GetMessage().user_vars(), ready);
+        }
+        if (ready) {
+            peerIds.push_back(peerId);
         } else {
             WarnUnsupportedPeer(peerId);
         }

@@ -106,15 +106,18 @@ Osi = {}
 --- @field CreateComponentImmediate fun(self:EntityHandle, type:ExtComponentType):BaseComponent
 --- @field RemoveComponent fun(self:EntityHandle, type:ExtComponentType):boolean
 --- @field RemoveComponentImmediate fun(self:EntityHandle, type:ExtComponentType):boolean
---- @field MarkChanged fun(self:EntityHandle, type:ExtComponentType)
---- @field WasChanged fun(self:EntityHandle, type:ExtComponentType)
---- @field WasAdded fun(self:EntityHandle, type:ExtComponentType)
---- @field WasRemoved fun(self:EntityHandle, type:ExtComponentType)
---- @field WasEntityAdded fun(self:EntityHandle)
---- @field WasEntityRemoved fun(self:EntityHandle)
+--- @field MarkChanged fun(self:EntityHandle, type:ExtComponentType):boolean
+--- @field WasChanged fun(self:EntityHandle, type:ExtComponentType):boolean
+--- @field WasAdded fun(self:EntityHandle, type:ExtComponentType):boolean
+--- @field WasRemoved fun(self:EntityHandle, type:ExtComponentType):boolean
+--- @field WasEntityAdded fun(self:EntityHandle):boolean
+--- @field WasEntityRemoved fun(self:EntityHandle):boolean
 --- @field GetComponent fun(self:EntityHandle, type:ExtComponentType):BaseComponent
 --- @field HasRawComponent fun(self:EntityHandle, type:string):boolean
 --- @field GetAllComponents fun(self:EntityHandle, warnOnMissing:boolean?):table<ExtComponentType,BaseComponent>
+--- @field GetChangedComponents fun(self:EntityHandle):table<ExtComponentType,BaseComponent>
+--- @field GetAddedComponentsCurrentFrame fun(self:EntityHandle):table<ExtComponentType,BaseComponent>
+--- @field GetRemovedComponentsCurrentFrame fun(self:EntityHandle):ExtComponentType[]
 --- @field GetAllComponentNames fun(self:EntityHandle, requireMapped:boolean?):table<number,string>
 --- @field IsAlive fun(self:EntityHandle):boolean
 --- @field GetNetId fun(self:EntityHandle):number?

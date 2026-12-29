@@ -12,6 +12,7 @@
 #include <imgui_internal.h>
 #include <dxgi1_2.h>
 #include <d3d11.h>
+#include <SDL_syswm.h>
 
 BEGIN_SE()
 
@@ -117,16 +118,8 @@ public:
         }
         if (early.dxgiChain) {
             auto chain = static_cast<IDXGISwapChain1*>(early.dxgiChain);
-            DXGI_SWAP_CHAIN_DESC1 desc{};
-            ID3D11Device* device{};
-            if (SUCCEEDED(chain->GetDesc1(&desc)) && SUCCEEDED(chain->GetDevice(IID_PPV_ARGS(&device)))) {
-                DEBUG("DX11: adopting startup swapchain");
-                device_ = device;
-                device_->GetImmediateContext(&context_);
-                context_->Release();
-                device->Release();
-                BindSwapChain(chain, &desc, true);
-            }
+            HWND window{};
+            if (SUCCEEDED(chain->GetHwnd(&window))) BindSwapChain(chain, window, {}, true);
             chain->Release();
         }
     }
@@ -146,6 +139,7 @@ public:
 
     void InitializeUI() override
     {
+        std::lock_guard _(globalResourceLock_);
         if (initialized_) return;
 
         IMGUI_DEBUG("DX11Backend::InitializeUI()");
@@ -158,9 +152,11 @@ public:
 
     void DestroyUI() override
     {
+        std::lock_guard _(globalResourceLock_);
         if (!initialized_) return;
 
         IMGUI_DEBUG("DX11Backend::DestroyUI()");
+        InvalidateFrame();
         mirroredTextures_.Destroy(&ImGui_ImplDX11_UpdateTexture);
         ImGui_ImplDX11_Shutdown();
         initialized_ = false;
@@ -169,11 +165,12 @@ public:
 
     void NewFrame() override
     {
+        std::lock_guard _(globalResourceLock_);
+        frameGeneration_ = targetGeneration_;
         curViewport_ = (curViewport_ + 1) % viewports_.size();
         GImGui->Viewports[0] = &viewports_[curViewport_].Viewport;
 
         if (!renderObjectsCreated_ && !initializationFailed_) {
-            std::lock_guard _(globalResourceLock_);
             OPTICK_EVENT("CreateDeviceObjects", Optick::Category::Rendering);
             IMGUI_DEBUG("Re-initializing DX11 render objects");
             initializationFailed_ = !ImGui_ImplDX11_CreateDeviceObjects();
@@ -193,6 +190,9 @@ public:
     {
         OPTICK_EVENT(Optick::Category::Rendering);
         std::lock_guard _(globalResourceLock_);
+        // A resize or rebind may have happened while the UI was drawing.
+        if (frameGeneration_ != targetGeneration_ || initializeOnPresent_ || !swapChain_) return;
+
         auto& vp = viewports_[curViewport_].Viewport;
         auto& drawLists = viewports_[curViewport_].ClonedDrawLists;
 
@@ -217,16 +217,18 @@ public:
     void ClearFrame() override
     {
         std::lock_guard _(globalResourceLock_);
-        drawViewport_ = -1;
+        InvalidateFrame();
     }
     
     bool IsInitialized() override
     {
+        std::lock_guard _(globalResourceLock_);
         return initialized_;
     }
 
     glm::ivec2 GetViewportSize() override
     {
+        std::lock_guard _(globalResourceLock_);
         return glm::ivec2(width_, height_);
     }
 
@@ -251,6 +253,13 @@ public:
     }
 
 private:
+    // Called with globalResourceLock_ held.
+    void InvalidateFrame()
+    {
+        drawViewport_ = -1;
+        ++targetGeneration_;
+    }
+
     struct ViewportInfo
     {
         ImGuiViewportP Viewport;
@@ -353,28 +362,48 @@ private:
             return;
         }
 
-        // OptiScaler's DX11 -> DX12 FG bridge creates a hidden 1x1 D3D11
-        // helper swap chain. Do not let helper swap chains become BG3SE's
-        // ImGui presentation target.
-        RECT clientRect{};
-
-        if (GetClientRect(hWnd, &clientRect)) {
-            auto clientWidth = clientRect.right - clientRect.left;
-            auto clientHeight = clientRect.bottom - clientRect.top;
-
-            if (clientWidth <= 32 || clientHeight <= 32) {
-                IMGUI_DEBUG(
-                    "Ignoring helper swap chain %p on tiny HWND %p (%ld x %ld)",
-                    *ppSwapChain, (void*)hWnd, clientWidth, clientHeight);
-                return;
-            }
-        }
-
-        BindSwapChain(*ppSwapChain, pDesc, false);
+        BindSwapChain(*ppSwapChain, hWnd, *pDesc, false);
     }
 
-    void BindSwapChain(IDXGISwapChain1* newSwapChain, DXGI_SWAP_CHAIN_DESC1 const* pDesc, bool deferred)
+    bool IsGameWindow(HWND window)
     {
+        RECT rect{};
+        if (!GetClientRect(window, &rect) || rect.right <= 32 || rect.bottom <= 32) return false;
+
+        // An interop layer can create another full-sized HWND on the same
+        // device. SDL can identify the game even before ImGui is initialized.
+        if (window == gameWindow_) return true;
+        auto focused = SDL_GetKeyboardFocus();
+        if (!focused) focused = SDL_GetMouseFocus();
+        SDL_SysWMinfo info{};
+        SDL_VERSION(&info.version);
+        if (focused && SDL_GetWindowWMInfo(focused, &info) && info.subsystem == SDL_SYSWM_WINDOWS) {
+            return window == info.info.win.window;
+        }
+
+        // With no focus (e.g. alt-tab), retain the current HWND until it is destroyed.
+        return !IsWindow(gameWindow_);
+    }
+
+    void BindSwapChain(IDXGISwapChain1* newSwapChain, HWND window, DXGI_SWAP_CHAIN_DESC1 desc, bool deferred)
+    {
+        std::unique_lock lock(globalResourceLock_);
+        if (!IsGameWindow(window)) return;
+
+        if (deferred) {
+            ID3D11Device* device{};
+            if (FAILED(newSwapChain->GetDevice(IID_PPV_ARGS(&device)))) return;
+            DEBUG("DX11: adopting startup swapchain");
+            device_ = device;
+            device_->GetImmediateContext(&context_);
+            context_->Release();
+            device->Release();
+        }
+
+        // A zero in either dimension asks DXGI to use the client area.
+        // If the size is temporarily unavailable, retry on a real Present.
+        if ((!desc.Width || !desc.Height) && FAILED(newSwapChain->GetDesc1(&desc))) desc = {};
+
         auto present = (*(void***)newSwapChain)[8];
         auto resizeBuffers = (*(void***)newSwapChain)[13];
         if (!present || !resizeBuffers) return;
@@ -430,12 +459,28 @@ private:
             resizeBuffersEntry_ = resizeBuffers;
         }
 
-        initializeOnPresent_ = deferred;
+        // Even a new chain with the same size (or a reused COM address)
+        // needs a frame produced for that chain.
+        InvalidateFrame();
+        gameWindow_ = window;
         swapChain_ = newSwapChain;
-        width_ = pDesc->Width;
-        height_ = pDesc->Height;
+        sizePending_ = !desc.Width || !desc.Height;
+        initializeOnPresent_ = deferred || sizePending_;
+        if (!sizePending_) {
+            width_ = desc.Width;
+            height_ = desc.Height;
+        }
 
-        if (!deferred && swapChain_ != nullptr && device_ != nullptr) {
+        if (!initializeOnPresent_) NotifyTargetChanged(lock);
+    }
+
+    void NotifyTargetChanged(std::unique_lock<std::mutex>& lock)
+    {
+        if (initialized_) {
+            ui_.OnViewportResized();
+        } else {
+            // Initialization queries the viewport and takes the resource lock.
+            lock.unlock();
             ui_.OnRenderBackendInitialized();
         }
     }
@@ -445,13 +490,23 @@ private:
         /* [in] */ UINT SyncInterval,
         /* [in] */ UINT Flags)
     {
-        if (initializeOnPresent_ && pSwapChain == swapChain_) {
+        if (Flags & DXGI_PRESENT_TEST) return;
+        std::unique_lock lock(globalResourceLock_);
+        if (pSwapChain != swapChain_) return;
+        if (initializeOnPresent_) {
+            if (sizePending_) {
+                DXGI_SWAP_CHAIN_DESC desc{};
+                if (FAILED(pSwapChain->GetDesc(&desc)) || !desc.BufferDesc.Width || !desc.BufferDesc.Height) return;
+                width_ = desc.BufferDesc.Width;
+                height_ = desc.BufferDesc.Height;
+                sizePending_ = false;
+            }
             initializeOnPresent_ = false;
-            ui_.OnRenderBackendInitialized();
+            InvalidateFrame();
+            NotifyTargetChanged(lock);
+            return;
         }
-        std::lock_guard _(globalResourceLock_);
-        if (pSwapChain != swapChain_
-            || !initialized_
+        if (!initialized_
             || initializationFailed_
             || !renderObjectsCreated_
             || drawViewport_ == -1) {
@@ -475,18 +530,25 @@ private:
         HRESULT result)
     {
         if (!SUCCEEDED(result)) return;
+        std::lock_guard _(globalResourceLock_);
         if (pSwapChain != swapChain_) return;
 
         IMGUI_DEBUG("DXGISwapChainResizeBuffers -> (%d, %d)", Width, Height);
+        InvalidateFrame();
         // A zero dimension lets DXGI choose the client area size.
         if (!Width || !Height) {
             DXGI_SWAP_CHAIN_DESC desc{};
-            if (FAILED(pSwapChain->GetDesc(&desc))) return;
+            if (FAILED(pSwapChain->GetDesc(&desc)) || !desc.BufferDesc.Width || !desc.BufferDesc.Height) {
+                sizePending_ = true;
+                initializeOnPresent_ = true;
+                return;
+            }
             Width = desc.BufferDesc.Width;
             Height = desc.BufferDesc.Height;
         }
 
-        if (Width && Height && (width_ != Width || height_ != Height)) {
+        sizePending_ = false;
+        if (width_ != Width || height_ != Height) {
             width_ = Width;
             height_ = Height;
             ui_.OnViewportResized();
@@ -498,6 +560,8 @@ private:
     std::array<ViewportInfo, 3> viewports_;
     int32_t drawViewport_{ -1 };
     int32_t curViewport_{ 0 };
+    uint64_t targetGeneration_{ 0 };
+    uint64_t frameGeneration_{ 0 };
     TextureMirrorSet mirroredTextures_;
 
     IDXGIAdapter* adapter_{ nullptr };
@@ -506,6 +570,8 @@ private:
     void* presentEntry_{ nullptr };
     void* resizeBuffersEntry_{ nullptr };
     bool initializeOnPresent_{ false };
+    bool sizePending_{ false };
+    HWND gameWindow_{ nullptr };
     IDXGISwapChain* swapChain_{ nullptr };
 
     bool initialized_{ false };

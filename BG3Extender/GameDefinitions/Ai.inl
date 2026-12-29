@@ -17,22 +17,36 @@ void AiPath::Reset()
     SearchComplete = false;
     GoalFound = false;
     DestinationReached = false;
+    ErrorCause = 0;
+    HasLimitNode = false;
+    LimitNodeIndex = 0;
     CanUseLadders = false;
     CanUsePortals = false;
     CanUseCombatPortals = false;
+    CheckLockedDoors = false;
+    AvailableKeys.clear();
 
-    UseSmoothing = true;
     AddBoundsToMargin = true;
     AddSourceBoundsToMargin = true;
 
+    // A pooled request can be rebound to an entity without a transform, bounds or template.
+    SetSource({ 0.0f, 0.0f, 0.0f });
+    SetTarget({ 0.0f, 0.0f, 0.0f });
+    ProjectileTarget = { 0.0f, 0.0f, 0.0f };
+    SetBounds(0.5f, 0.5f);
+    Height = 0;
     StepHeight = 0;
     WorldClimbingHeight = 0;
-
-    WorldClimbType = 1;
-    WorldDropType = 0;
+    WorldClimbingRadius = 0;
+    TurningNodeAngle = 0;
+    TurningNodeOffset = 0;
+    UseStandAtDestination = false;
+    PickUpTarget = false;
 
     Nodes.clear();
     Checkpoints.clear();
+    AoOTiles.clear();
+    AoOPositions.clear();
     SurfacePathInfluences.clear();
 
     Source = EntityHandle{};
@@ -53,6 +67,7 @@ void AiPath::Reset()
     CloseEnoughMin = .0f;
     CloseEnoughMax = .0f;
     CloseEnoughFloor = .0f;
+    CloseEnoughCeiling = .0f;
     CloseEnoughPreference = 0;
     PreciseItemInteraction = false;
     UseSmoothing = true;
@@ -115,6 +130,8 @@ void AiPath::SetSourceEntity(ecs::EntitySystemHelpersBase& helpers, EntityHandle
 
 void AiPath::SetSourceTemplate(ecs::EntitySystemHelpersBase& helpers, CharacterTemplate* tmpl)
 {
+    if (!tmpl) return;
+
     StepHeight = tmpl->MovementStepUpHeight.Value;
     WorldClimbingHeight = 0.0f;
     if (tmpl->IsWorldClimbingEnabled.Value) {
@@ -185,6 +202,19 @@ int CalculateInfluenceCost(Array<SurfacePathInfluence> const& influences, AiFlag
     return (int)std::clamp<int64_t>(cost, INT32_MIN, INT32_MAX);
 }
 
+static bool IsValidAiTile(AiSubgrid const& subgrid, int x, int y)
+{
+    auto grid = subgrid.TileGrid;
+    if (!grid || !grid->Tiles || x < 0 || y < 0
+        || x >= subgrid.SizeX || y >= subgrid.SizeY
+        || x >= grid->Width || y >= grid->Height) {
+        return false;
+    }
+
+    // When the end pointer is available, check the backing storage before scanning neighbors.
+    return !grid->TilesEnd || grid->TilesEnd - grid->Tiles >= (int64_t)grid->Width * grid->Height;
+}
+
 static int NearbySurfaceCost(AiPlayerWeightFuncData const& data, AiSubgrid const& subgrid, AiTilePos const& pos)
 {
     // Surface IDs are packed integers. OR-ing adjacent IDs can invent a third type.
@@ -212,8 +242,9 @@ static int NearbySurfaceCost(AiPlayerWeightFuncData const& data, AiSubgrid const
 bool CheckPlayerWeightCell(AiPlayerWeightFuncData const& data, AiGrid* aiGrid, AiTilePos const& pos, int& pathScore)
 {
     pathScore = 0;
+    if (!aiGrid) return false;
     auto subgrid = aiGrid->Subgrids.get_or_default(pos.SubgridId);
-    if (!subgrid || !subgrid->TileGrid) return false;
+    if (!subgrid || !IsValidAiTile(*subgrid, pos.X, pos.Y)) return false;
     auto tile = subgrid->TileGrid->GetTileAt(pos.X, pos.Y);
     auto area = subgrid->GetStateInArea(glm::ivec2(pos.X, pos.Y), std::max(1, data.CharacterBounds));
     auto charBound = data.CharacterBounds == 0 ? tile->Flags : area;
@@ -267,7 +298,7 @@ void AiPath::UsePlayerWeighting(lua_State* L, std::optional<bool> avoidObstacles
 
     auto damagingSurfacesThreshold = GetStaticSymbols().GetStats()->ExtraData->get_or_default(FixedString{ "DamagingSurfacesThreshold" }, 0.0f);
 
-    // Keep explicit Lua overrides. Snapshot the source for this request only.
+    // A nonempty list belongs to this request, including Lua edits and an earlier source snapshot.
     if (!inCombat && Source && SurfacePathInfluences.empty()) {
         if (auto influences = helpers.GetComponent<SurfacePathInfluencesComponent>(Source)) {
             SurfacePathInfluences = influences->PathInfluences;
@@ -287,22 +318,22 @@ void AiPath::UsePlayerWeighting(lua_State* L, std::optional<bool> avoidObstacles
 
 bool AiSubgrid::WorldToTilePos(AiWorldPos const& pos, glm::ivec2& localPos) const
 {
-    int gX, gZ;
-    if (fabs(pos.Xlocal) < 0.00000011920929f && fabs(pos.Zlocal) < 0.00000011920929f) {
-        gX = pos.Xglobal - WorldPos.Xglobal;
-        gZ = pos.Zglobal - WorldPos.Zglobal;
-    } else {
-        auto Xcalc = (int)::floor(((pos.Xglobal * CellSize + pos.Xlocal) - WorldPos.Xlocal) / CellSize);
-        auto Zcalc = (int)::floor(((pos.Zglobal * CellSize + pos.Zlocal) - WorldPos.Zlocal) / CellSize);
-        gX = Xcalc - WorldPos.Xglobal;
-        gZ = Zcalc - WorldPos.Zglobal;
+    if (!(CellSize > 0) || !std::isfinite(CellSize)) return false;
+
+    // Keep whole cells separate so that a fractional origin also applies at exact cell boundaries.
+    double gX = (double)pos.Xglobal - WorldPos.Xglobal;
+    double gZ = (double)pos.Zglobal - WorldPos.Zglobal;
+    if (pos.Xlocal != WorldPos.Xlocal || pos.Zlocal != WorldPos.Zlocal) {
+        gX += std::floor(((double)pos.Xlocal - WorldPos.Xlocal) / CellSize);
+        gZ += std::floor(((double)pos.Zlocal - WorldPos.Zlocal) / CellSize);
     }
 
-    if (gX < 0 || gZ < 0 || gX >= SizeX || gZ >= SizeY) {
+    if (!(gX >= 0 && gX < SizeX && gZ >= 0 && gZ < SizeY)
+        || !IsValidAiTile(*this, (int)gX, (int)gZ)) {
         return false;
     }
 
-    localPos = glm::ivec2(gX, gZ);
+    localPos = glm::ivec2((int)gX, (int)gZ);
     return true;
 }
 
@@ -324,13 +355,21 @@ AiFlags AiSubgrid::GetStateInArea(glm::ivec2 const& pos, int radius) const
 
 void AiSubgrid::GetCornerTiles(glm::ivec2 const& pos, int radius, glm::ivec2& topLeft, glm::ivec2& bottomRight) const
 {
+    if (radius < 0 || !IsValidAiTile(*this, pos.x, pos.y)) {
+        topLeft = glm::ivec2(0, 0);
+        bottomRight = glm::ivec2(-1, -1);
+        return;
+    }
+
     topLeft = glm::ivec2(
         std::max(0, pos.x - radius),
         std::max(0, pos.y - radius)
     );
+    auto lastX = std::min(SizeX, TileGrid->Width) - 1;
+    auto lastY = std::min(SizeY, TileGrid->Height) - 1;
     bottomRight = glm::ivec2(
-        std::min(SizeX - 1, pos.x + radius),
-        std::min(SizeY - 1, pos.y + radius)
+        pos.x + std::min(lastX - pos.x, radius),
+        pos.y + std::min(lastY - pos.y, radius)
     );
 }
 
@@ -338,12 +377,13 @@ AiGridTile const* AiGridTileData::GetTileAt(int x, int y) const
 {
     se_assert(x >= 0 && x < Width);
     se_assert(y >= 0 && y < Height);
-    return &Tiles[x + y * Width];
+    return &Tiles[x + (size_t)y * Width];
 }
 
 AiWorldPos AiGrid::ToWorldPos(glm::vec3 pos)
 {
-    if (pos.x > 9999999.0f || pos.x < -9999999.0f
+    if (!std::isfinite(pos.x) || !std::isfinite(pos.z)
+        || pos.x > 9999999.0f || pos.x < -9999999.0f
         || pos.z > 9999999.0f || pos.z < -9999999.0f) {
         return AiWorldPos{
             .Xglobal = 0x7fff,
@@ -412,7 +452,7 @@ bool AiGrid::ToTilePos(AiWorldPos const& pos, AiSubgrid*& pSubgrid, AiTilePos& t
 AiGridTile const* AiGrid::GetTileAt(AiTilePos const& pos) const
 {
     auto subgrid = Subgrids.get_or_default(pos.SubgridId);
-    if (subgrid) {
+    if (subgrid && IsValidAiTile(*subgrid, pos.X, pos.Y)) {
         return subgrid->TileGrid->GetTileAt(pos.X, pos.Y);
     }
 

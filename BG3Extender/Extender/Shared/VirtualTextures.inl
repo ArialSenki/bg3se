@@ -7,7 +7,7 @@
 
 BEGIN_SE()
 
-std::optional<STDString> MergeGTS(vt::GTSStitchedFileGroup const& group)
+std::optional<STDString> MergeGTS(vt::GTSStitchedFileGroup const& group, vt::GTSCache& cache)
 {
     DEBUG("Creating merged virtual texture group #%d", group.Index);
 
@@ -29,7 +29,7 @@ std::optional<STDString> MergeGTS(vt::GTSStitchedFileGroup const& group)
     );
 
     stitched.Init(geom.TotalWidth, geom.TotalHeight);
-    if (stitched.Build()) {
+    if (stitched.Build(cache)) {
         DEBUG("(#%d) Built merged GTS: %s", group.Index, stitched.OutputPath.c_str());
         return stitched.OutputPath;
     } else {
@@ -43,7 +43,7 @@ struct GTSMapping
     std::optional<STDString> MappedPath;
 };
 
-bool MergeGTS(HashMap<STDString, GTSMapping>& relativePaths)
+bool MergeGTS(HashMap<STDString, GTSMapping>& relativePaths, vt::GTSCache& cache)
 {
     DEBUG("Computing merged virtual texture groups");
 
@@ -52,7 +52,7 @@ bool MergeGTS(HashMap<STDString, GTSMapping>& relativePaths)
     Array<vt::GTSFile*> tileSets;
     for (auto const& path : relativePaths) {
         auto reader = GetStaticSymbols().MakeFileReader(path.Key(), PathRootType::Data);
-        if (reader.IsLoaded()) {
+        if (reader.Buf() && reader.Size() <= UINT32_MAX) {
             auto gts = MakeUnique<vt::GTSFile>();
             auto absPath = GetStaticSymbols().ToPath(path.Key(), PathRootType::Data);
             gts->DataPath = path.Key();
@@ -61,13 +61,14 @@ bool MergeGTS(HashMap<STDString, GTSMapping>& relativePaths)
             std::copy(static_cast<uint8_t*>(reader.Buf()), static_cast<uint8_t*>(reader.Buf()) + reader.Size(), gts->Buf.begin());
             try {
                 gts->Read();
+                cache.TrackGTS(path.Key(), gts->Buf.data(), reader.Size());
                 tileSets.push_back(gts.get());
                 owners.push_back(std::move(gts));
             } catch (std::runtime_error& e) {
                 ERR("Failed to load VT '%s': %s", path.Key().c_str(), e.what());
             }
         } else {
-            ERR("Referenced VT tileset does not exist: %s", path.Key().c_str());
+            ERR("Referenced VT tileset is unavailable or too large: %s", path.Key().c_str());
         }
     }
 
@@ -83,7 +84,7 @@ bool MergeGTS(HashMap<STDString, GTSMapping>& relativePaths)
     for (auto const& group : groups) {
         std::optional<STDString> mergedPath;
         try {
-            mergedPath = MergeGTS(group);
+            mergedPath = MergeGTS(group, cache);
         } catch (std::runtime_error& e) {
             ERR("(#%d) Failed to merge VT group: %s", group.Index, e.what());
         }
@@ -130,6 +131,7 @@ void VirtualTextureHelpers::BindSEVirtualTextures()
     struct TileSetUse
     {
         FixedString GTS;
+        FixedString FileName;
         resource::VirtualTextureResource* Texture;
         uint32_t NumTextures;
     };
@@ -139,24 +141,26 @@ void VirtualTextureHelpers::BindSEVirtualTextures()
         auto tex = static_cast<resource::VirtualTextureResource*>(res.Value);
         auto remap = pendingRemaps.try_get(tex->GTexFileName);
         if (remap) {
-            auto gtsGuid = gtsToGuid_.try_get(*remap);
-            if (gtsGuid == nullptr) {
-                auto newGuid = Guid::Generate();
-                gtsGuid = gtsToGuid_.set(*remap, newGuid);
-                auto path = *GetStaticSymbols().ls__PathRoots[(unsigned)PathRootType::Data];
-                path += "/";
-                path += remap->GetStringView();
-                vtManager->TileSets.set(newGuid, Path{ path });
-            }
-
             auto use = std::find_if(tileSets.begin(), tileSets.end(), [&](TileSetUse const& u) { return u.GTS == *remap; });
             if (use != tileSets.end()) {
                 use->NumTextures++;
+                tex->TileSetFileName = use->FileName;
             } else {
-                tileSets.push_back(TileSetUse{ *remap, tex, 1 });
+                auto path = GetStaticSymbols().ToPath(remap->GetStringView(), PathRootType::Data, false);
+                auto gtsGuid = gtsToGuid_.try_get(*remap);
+                auto registered = gtsGuid ? vtManager->TileSets.try_get(*gtsGuid) : nullptr;
+                if (!registered || registered->FullPath != path) {
+                    // A replacement manager can be empty, or already own this GUID.
+                    if (!gtsGuid || registered) {
+                        gtsGuid = gtsToGuid_.set(*remap, Guid::Generate());
+                    }
+                    vtManager->TileSets.set(*gtsGuid, Path{ path });
+                }
+
+                tex->TileSetFileName = FixedString(gtsGuid->ToString());
+                tileSets.push_back(TileSetUse{ *remap, tex->TileSetFileName, tex, 1 });
             }
 
-            tex->TileSetFileName = FixedString(gtsGuid->ToString());
             pendingRemaps.remove(tex->GTexFileName);
         }
     }
@@ -197,26 +201,51 @@ void VirtualTextureHelpers::RebuildIfNecessary()
         gtsFiles.insert(path.Value());
     }
 
-    if (gtsFiles.size() <= 1) {
+    if (gtsFiles.empty()) {
         mergedPaths_.clear();
+        cache_ = {};
+        return;
+    }
+
+    if (gtsFiles.size() == 1) {
+        // A single GTS bypasses merging but can still change at the same path.
+        mergedPaths_.clear();
+        auto const& file = *gtsFiles.begin();
+        auto path = STDString(file.GetStringView());
+        if (cache_.Sources.size() == 1 && cache_.Outputs.empty()
+            && cache_.Sources[0].Path == path && cache_.IsCurrent()) {
+            return;
+        }
+
+        cache_ = {};
+        gtsToGuid_.remove(file);
+        auto reader = GetStaticSymbols().MakeFileReader(path, PathRootType::Data);
+        if (reader.Buf() && reader.Size() <= UINT32_MAX) {
+            cache_.TrackGTS(path, reader.Buf(), reader.Size());
+        }
         return;
     }
 
     if (NeedsRebuild(gtsFiles)) {
         mergedPaths_.clear();
+        cache_ = {};
         HashMap<STDString, GTSMapping> sourceGts;
         for (auto const& path : gtsFiles) {
             sourceGts.set(STDString(path.GetStringView()), GTSMapping{});
         }
 
-        if (!MergeGTS(sourceGts)) {
+        if (!MergeGTS(sourceGts, cache_)) {
             gtsPaths_.clear();
             return;
         }
 
         for (auto const& input : sourceGts) {
             if (input.Value().MappedPath) {
-                mergedPaths_.set(FixedString(input.Key()), FixedString(*input.Value().MappedPath));
+                auto output = FixedString(*input.Value().MappedPath);
+                // A rewritten file can have the same name as a previous group.
+                // Leave the engine's active registrations and slots alone.
+                gtsToGuid_.remove(output);
+                mergedPaths_.set(FixedString(input.Key()), output);
             }
         }
     }
@@ -228,8 +257,9 @@ void VirtualTextureHelpers::RebuildIfNecessary()
     }
 
     // Keep successful groups and original paths for this load, but retry incomplete builds.
-    if (mergedPaths_.size() != gtsFiles.size()) {
+    if (!cache_.Complete || mergedPaths_.size() != gtsFiles.size()) {
         mergedPaths_.clear();
+        cache_ = {};
     }
 }
 
@@ -246,7 +276,7 @@ bool VirtualTextureHelpers::NeedsRebuild(std::unordered_set<FixedString> const& 
         }
     }
 
-    return false;
+    return !cache_.IsCurrent();
 }
 
 HashMap<FixedString, FixedString> VirtualTextureHelpers::CollectRemaps()

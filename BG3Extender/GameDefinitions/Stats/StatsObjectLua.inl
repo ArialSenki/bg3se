@@ -8,6 +8,22 @@ BEGIN_NS(stats)
 
 using namespace lua;
 
+// Keep unlabeled bits with the returned Lua array without adding fields or
+// changing its metatable. Weak keys let Lua collect the array and its mask.
+static void PushUnlabeledFlagMap(lua_State* L, FixedString const& typeName)
+{
+    StackCheck _(L, 1);
+    luaL_checkstack(L, 4, "reading stat flags");
+    luaL_getsubtable(L, LUA_REGISTRYINDEX, "bg3se.stats.unlabeledFlags");
+    if (!luaL_getsubtable(L, -1, typeName.GetString())) {
+        lua_newtable(L);
+        lua_pushliteral(L, "k");
+        lua_setfield(L, -2, "__mode");
+        lua_setmetatable(L, -2);
+    }
+    lua_remove(L, -2);
+}
+
 void Object::TryPushValue(lua_State* L, StatModifierCache const& attribute) const
 {
     StackCheck _(L, 1);
@@ -47,11 +63,15 @@ void Object::TryPushValue(lua_State* L, StatModifierCache const& attribute) cons
 
     case RPGEnumerationType::Flags:
     {
-        auto value = GetFlags(attribute);
-        if (value) {
-            SerializeArray(L, &*value);
-        } else {
-            push(L, nullptr);
+        uint64_t unlabeled;
+        auto labels = GetFlagLabels(attribute, unlabeled);
+        SerializeArray(L, &labels);
+        if (unlabeled) {
+            PushUnlabeledFlagMap(L, attribute.TypeName);
+            lua_pushvalue(L, -2);
+            push(L, unlabeled);
+            lua_rawset(L, -3);
+            lua_pop(L, 1);
         }
         break;
     }
@@ -161,7 +181,14 @@ bool Object::TrySetValue(lua_State* L, StatModifierCache const& attribute, int i
         {
             Array<FixedString> flags;
             Unserialize(L, index, &flags);
-            return SetFlags(attribute, flags);
+            // A fresh table (including {}) still replaces the entire mask.
+            index = lua_absindex(L, index);
+            PushUnlabeledFlagMap(L, attribute.TypeName);
+            lua_pushvalue(L, index);
+            lua_rawget(L, -2);
+            auto unlabeled = (uint64_t)lua_tointeger(L, -1);
+            lua_pop(L, 2);
+            return SetFlagLabels(attribute, flags, unlabeled);
         }
 
         case RPGEnumerationType::RollConditions:

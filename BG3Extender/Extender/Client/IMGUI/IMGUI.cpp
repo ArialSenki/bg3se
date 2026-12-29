@@ -2222,6 +2222,8 @@ IMGUIManager::FontData* IMGUIManager::GetFont(FixedString const& name)
 // Measures text the same way DrawList Text() draws it; sizes and the result are in unscaled UI units
 std::optional<glm::vec2> IMGUIManager::MeasureText(StringView text, FixedString const& fontName, float size, float wrapWidth)
 {
+    if (scale_ <= 0.0f || !std::isfinite(scale_)) return {};
+
     FontData* fontData{ nullptr };
     ImFont* font{ nullptr };
     if (fontName) {
@@ -2301,8 +2303,8 @@ void IMGUIManager::OnRenderBackendInitialized()
 void IMGUIManager::OnViewportUpdated()
 {
     auto viewport = renderer_->GetViewportSize();
-
-    requestedScale_ = (float)viewport.y / 1610.0f;
+    // Keep the last usable scale while the renderer has no drawable area.
+    if (viewport.y > 0) requestedScale_ = (float)viewport.y / 1610.0f;
 }
 
 #define DEFAULT_COLOR(name, value) style.Colors[ImGuiCol_##name] = value;

@@ -1,4 +1,5 @@
 #include <Lua/Libs/Timer.h>
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <limits>
@@ -43,13 +44,14 @@ void TimerManager::BaseTimer::Resume(double time)
 void TimerManager::PersistentTimer::SavegameVisit(ObjectVisitor* visitor)
 {
     BaseTimer::SavegameVisit(visitor);
+    visitor->VisitUInt64(GFS.strValue, Handle, 0);
     visitor->VisitFixedString(GFS.strHandler, Callback, GFS.strEmpty);
     visitor->VisitSTDString(GFS.strArgs, ArgsJson, STDString{});
 }
 
 void TimerManager::PersistentTimer::FreezeBeforeSave(double time)
 {
-    if (!Paused) {
+    if (!Paused && !PendingRestore) {
         FrozenTime = (float)std::max(Time - time, .0);
         Time = .0f;
     }
@@ -57,6 +59,7 @@ void TimerManager::PersistentTimer::FreezeBeforeSave(double time)
 
 void TimerManager::PersistentTimer::UnfreezeAfterRestore(double time)
 {
+    PendingRestore = false;
     if (!Paused) {
         Time = time + FrozenTime;
         FrozenTime = .0f;
@@ -81,30 +84,42 @@ TimerHandle TimerManager::Add(float delta, Ref callback, float repeat)
 
 TimerHandle TimerManager::AddPersistent(float delta, FixedString const& callback, StringView argsJson, float repeat)
 {
-    uint64_t id;
-    auto timer = persistentTimers_.Add(id);
-    timer->Start(lastUpdate_ + delta, repeat);
-    timer->Callback = callback;
-    timer->ArgsJson = argsJson;
-    timer->Handle = TimerHandle{ PackId(id) | handleFlags_ | PersistentFlag };
+    auto handle = AllocatePersistentHandle();
+    auto& timer = persistentTimers_[handle];
+    timer.Start(lastUpdate_ + delta, repeat);
+    timer.Callback = callback;
+    timer.ArgsJson = argsJson;
+    timer.Handle = handle;
 
-    QueueTimer(*timer);
-    return timer->Handle;
+    QueueTimer(timer);
+    return handle;
 }
 
-TimerHandle TimerManager::RestorePersistent(PersistentTimer const& t)
+TimerHandle TimerManager::AllocatePersistentHandle()
 {
-    uint64_t id;
-    auto timer = persistentTimers_.Add(id);
-    *timer = t;
-    timer->Handle = TimerHandle{ PackId(id) | handleFlags_ | PersistentFlag };
-    timer->UnfreezeAfterRestore(lastUpdate_);
-
-    if (!timer->Paused) {
-        QueueTimer(*timer);
+    // Scripts can schedule timers before loading a save, even after an update.
+    // Share a sequence across Lua resets and seed it once per process. A save
+    // can advance the sequence if the system clock moved backwards.
+    using namespace std::chrono;
+    static std::atomic<uint64_t> sequence{ static_cast<uint64_t>(
+        duration_cast<microseconds>(system_clock::now().time_since_epoch()).count()) & PersistentIdMask };
+    for (;;) {
+        auto current = sequence.load(std::memory_order_relaxed);
+        auto id = std::max(current, nextPersistentId_);
+        auto next = (id + 1) & PersistentIdMask;
+        if (sequence.compare_exchange_weak(current, next, std::memory_order_relaxed)) {
+            nextPersistentId_ = next;
+            auto handle = PackId(id) | handleFlags_ | PersistentFlag;
+            if (!persistentTimers_.contains(handle)) return handle;
+        }
     }
+}
 
-    return timer->Handle;
+void TimerManager::RestorePersistent(PersistentTimer&& timer)
+{
+    timer.PendingRestore = true;
+    pendingRestore_.push_back(timer.Handle);
+    persistentTimers_.emplace(timer.Handle, std::move(timer));
 }
 
 void TimerManager::RegisterPersistentCallback(FixedString const& name, Ref callback)
@@ -114,9 +129,10 @@ void TimerManager::RegisterPersistentCallback(FixedString const& name, Ref callb
 
 TimerManager::BaseTimer* TimerManager::Find(TimerHandle handle)
 {
-    if (handle >> 53) return nullptr;
+    if (handle >> 53 || (handle & RealtimeFlag) != handleFlags_) return nullptr;
     if (handle & PersistentFlag) {
-        return persistentTimers_.Find(PoolId(handle));
+        auto it = persistentTimers_.find(handle);
+        return it == persistentTimers_.end() ? nullptr : &it->second;
     } else {
         return ephemeralTimers_.Find(PoolId(handle));
     }
@@ -126,9 +142,9 @@ bool TimerManager::Cancel(TimerHandle handle)
 {
     auto timer = Find(handle);
     if (!timer) return false;
-    if (!timer->Paused) ++invalidated_;
+    if (!timer->Paused && !timer->PendingRestore) ++invalidated_;
     if (handle & PersistentFlag) {
-        return persistentTimers_.Free(PoolId(handle));
+        return persistentTimers_.erase(handle) != 0;
     } else {
         return ephemeralTimers_.Free(PoolId(handle));
     }
@@ -139,7 +155,9 @@ bool TimerManager::Pause(TimerHandle handle)
     auto timer = Find(handle);
 
     if (timer) {
-        if (!timer->Paused) {
+        if (timer->PendingRestore) {
+            timer->Paused = true;
+        } else if (!timer->Paused) {
             timer->Pause(lastUpdate_);
             ++invalidated_;
         }
@@ -154,7 +172,9 @@ bool TimerManager::Resume(TimerHandle handle)
     auto timer = Find(handle);
 
     if (timer) {
-        if (timer->Paused) {
+        if (timer->PendingRestore) {
+            timer->Paused = false;
+        } else if (timer->Paused) {
             timer->Resume(lastUpdate_);
             QueueTimer(*timer);
         }
@@ -187,9 +207,8 @@ void TimerManager::OffsetTimers(double time)
         offset(*timer);
     }
 
-    index = 0;
-    while (auto timer = persistentTimers_.Next(index)) {
-        offset(*timer);
+    for (auto& [handle, timer] : persistentTimers_) {
+        if (!timer.PendingRestore) offset(timer);
     }
 }
 
@@ -210,8 +229,12 @@ void TimerManager::Update(double time)
 
     lastUpdate_ = time;
 
-    for (auto const& timer : pendingRestore_) {
-        RestorePersistent(timer);
+    for (auto handle : pendingRestore_) {
+        auto timer = static_cast<PersistentTimer*>(Find(handle));
+        if (timer && timer->PendingRestore) {
+            timer->UnfreezeAfterRestore(lastUpdate_);
+            if (!timer->Paused) QueueTimer(*timer);
+        }
     }
 
     pendingRestore_.clear();
@@ -235,7 +258,7 @@ void TimerManager::Update(double time)
 void TimerManager::FireTimer(TimerQueueEntry const& entry)
 {
     if (entry.Handle & PersistentFlag) {
-        auto timer = persistentTimers_.Find(PoolId(entry.Handle));
+        auto timer = static_cast<PersistentTimer*>(Find(entry.Handle));
         if (timer != nullptr && entry.Matches(*timer)) {
             auto callback = persistentCallbacks_.try_get(timer->Callback);
             if (callback) {
@@ -288,7 +311,7 @@ void TimerManager::RepeatOrReleaseTimer(BaseTimer& timer)
         pendingRepeat_.push_back(timer.Handle);
     } else {
         if (timer.Handle & PersistentFlag) {
-            persistentTimers_.Free(PoolId(timer.Handle));
+            persistentTimers_.erase(timer.Handle);
         } else {
             ephemeralTimers_.Free(PoolId(timer.Handle));
         }
@@ -307,7 +330,12 @@ void TimerManager::QueueTimer(BaseTimer const& timer)
 
 void TimerManager::SavegameVisit(ObjectVisitor* visitor)
 {
+    // Keep retired IDs retired even when the last timer was cancelled.
+    uint64_t nextId = nextPersistentId_;
+    visitor->VisitUInt64(GFS.strValue, nextId, 0);
     if (visitor->IsReading()) {
+        if (nextId <= PersistentIdMask) nextPersistentId_ = std::max(nextPersistentId_, nextId);
+        Array<PersistentTimer> unassigned;
         uint32_t numVars{ 0 };
         visitor->VisitCount(GFS.strTimer, &numVars);
 
@@ -315,28 +343,34 @@ void TimerManager::SavegameVisit(ObjectVisitor* visitor)
             if (visitor->EnterNode(GFS.strTimer, GFS.strEmpty)) {
                 PersistentTimer timer;
                 timer.SavegameVisit(visitor);
-                pendingRestore_.push_back(timer);
                 visitor->ExitNode(GFS.strTimer);
+
+                auto handle = timer.Handle;
+                if (handle >> 53 || (handle & (PersistentFlag | RealtimeFlag)) != (PersistentFlag | handleFlags_)
+                    || persistentTimers_.contains(handle)) {
+                    if (handle != 0) WARN("Invalid or duplicate persistent timer handle, assigning a new handle");
+                    unassigned.push_back(std::move(timer));
+                } else {
+                    auto id = PoolId(handle);
+                    if (id < PersistentIdMask) nextPersistentId_ = std::max(nextPersistentId_, id + 1);
+                    RestorePersistent(std::move(timer));
+                }
             }
+        }
+
+        // Reserve every valid handle before migrating old saves without IDs.
+        for (auto& timer : unassigned) {
+            timer.Handle = AllocatePersistentHandle();
+            RestorePersistent(std::move(timer));
         }
     } else {
-        auto writeTimer = [&](PersistentTimer& timer) {
+        for (auto const& [handle, timer] : persistentTimers_) {
             if (visitor->EnterNode(GFS.strTimer, GFS.strEmpty)) {
-                timer.SavegameVisit(visitor);
+                auto saveTimer = timer;
+                saveTimer.FreezeBeforeSave(lastUpdate_);
+                saveTimer.SavegameVisit(visitor);
                 visitor->ExitNode(GFS.strTimer);
             }
-        };
-
-        uint32_t index{ 0 };
-        while (auto timer = persistentTimers_.Next(index)) {
-            auto saveTimer = *timer;
-            saveTimer.FreezeBeforeSave(lastUpdate_);
-            writeTimer(saveTimer);
-        }
-
-        // A save can precede the first update after loading. These timers are already frozen.
-        for (auto timer : pendingRestore_) {
-            writeTimer(timer);
         }
     }
 }

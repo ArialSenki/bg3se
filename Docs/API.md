@@ -1610,8 +1610,12 @@ Uses OS clock.
 Most of the time they are the same, but there are cases when the game timer is paused and time doesn't "progress".
 Game timer can also be affected by the tick throttling logic if the framerate drops too low.
 
-#### `Ext.Timer.WaitForPersistent(ms, name, callback)`
-Creates a persistent handle that is written to the savegame so your timer survives a save/reload.
+#### `Ext.Timer.WaitForPersistent(ms, name, args[, repeatMs])`
+Schedules a server-side callback registered under `name`. The arguments must be JSON serializable.
+The returned handle identifies the timer. In this fork, saves written with 34-fork.5-rc7 retain
+that handle across reloads. A paused timer stays paused. You can inspect, cancel, pause or resume
+a restored timer before the first update. Older saves omit the handle, so those timers receive
+fresh handles on load. Do not rely on a handle cached by a mod before the upgrade.
 
 #### `Ext.Timer.MonotonicTime()`
 Returns a monotonic value representing the current system time in milliseconds. Useful for performance measurements / measuring real world time.

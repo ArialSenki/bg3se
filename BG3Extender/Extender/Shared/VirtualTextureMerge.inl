@@ -5,6 +5,57 @@ BEGIN_NS(vt)
 #define VT_EXPECT(expr) if (!(expr)) [[unlikely]] { throw std::runtime_error(#expr); }
 #define VT_RANGE_CHECK(capacity, offset, count, elem) VT_EXPECT(offset <= capacity && count <= (capacity - offset) / sizeof(elem))
 
+GTSCache::Digest GTSCache::Source::HashPage(void const* data, uint32_t index) const
+{
+    auto offset = uint64_t(index) * PageSize;
+    VT_EXPECT(offset < Size);
+    auto bytes = std::min<uint64_t>(PageSize, Size - offset);
+    Digest digest;
+    MurmurHash3_x64_128(static_cast<uint8_t const*>(data) + offset, (int)bytes, 0, digest.data());
+    return digest;
+}
+
+void GTSCache::Source::TrackPage(void const* data, uint32_t index)
+{
+    if (!Pages.try_get(index)) {
+        Pages.set(index, HashPage(data, index));
+    }
+}
+
+void GTSCache::TrackGTS(STDString const& path, void const* data, uint64_t size)
+{
+    auto& source = Sources.push_back(Source{ path, size });
+    for (uint32_t page = 0; uint64_t(page) * PageSize < size; ++page) {
+        source.TrackPage(data, page);
+    }
+}
+
+bool GTSCache::IsCurrent() const
+{
+    for (auto const& output : Outputs) {
+        auto path = GetStaticSymbols().ToPath(output.Path, PathRootType::Data, true);
+        std::ifstream file(path.c_str(), std::ios::binary | std::ios::ate);
+        if (!file || file.tellg() != std::streampos(output.Size)) {
+            return false;
+        }
+    }
+
+    for (auto const& source : Sources) {
+        auto reader = GetStaticSymbols().MakeFileReader(source.Path, PathRootType::Data);
+        if (!reader.Buf() || reader.Size() != source.Size) {
+            return false;
+        }
+
+        for (auto const& page : source.Pages) {
+            if (source.HashPage(reader.Buf(), page.Key()) != page.Value()) {
+                return false;
+            }
+        }
+    }
+
+    return true;
+}
+
 FourCCNode FourCCNode::FindNext(uint32_t tag)
 {
     auto cc = (uint8_t const*)Node;
@@ -129,7 +180,7 @@ struct GTSFile
         VT_EXPECT(Header->Magic == GTSHeader::GRPGMagic);
         VT_EXPECT(Header->Version == GTSHeader::CurrentVersion);
         VT_EXPECT(Header->TileWidth == PaddedTileSize && Header->TileHeight == PaddedTileSize && Header->TileBorder == TileBorderSize);
-        VT_EXPECT(Header->PageSize == 1024 * 1024);
+        VT_EXPECT(Header->PageSize == GTSCache::PageSize);
         VT_EXPECT(Header->NumLayers == 3);
         VT_EXPECT(Header->NumLevels >= 1 && Header->NumLevels < 12);
     }
@@ -792,9 +843,9 @@ struct GTSStitchedFile
 
     // Generates tiles for mip levels that are not available in the source tile sets
     // and saves them to a page file next to the merged GTS
-    void BuildMips();
+    bool BuildMips(GTSCache& cache);
 
-    bool Build()
+    bool Build(GTSCache& cache)
     {
         BuildFourCC();
 
@@ -819,7 +870,10 @@ struct GTSStitchedFile
             return false;
         }
 
-        BuildMips();
+        // A GTS without additional mips is still usable during this load.
+        if (!BuildMips(cache)) {
+            cache.Complete = false;
+        }
 
         // Mip generation may add tiles, page files and parameter blocks
         Header.NumFlatTileInfos = FlatTileInfos.size();
@@ -872,14 +926,16 @@ struct GTSStitchedFile
         Header.FlatTileInfoOffset = (uint32_t)f.tellp();
         f.write((char const*)FlatTileInfos.data(), sizeof(GTSFlatTileInfo) * FlatTileInfos.size());
 
+        auto size = f.tellp();
         f.seekp(0, std::ios::beg);
         f.write((char const*)&Header, sizeof(Header));
         f.close();
-        if (!f) {
+        if (!f || size <= std::streampos(0)) {
             ERR("Unable to finish writing merged tileset '%s'!", OutputPath.c_str());
             return false;
         }
 
+        cache.Outputs.push_back(GTSCache::Output{ OutputPath, (uint64_t)size });
         return true;
     }
 };

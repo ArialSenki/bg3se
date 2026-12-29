@@ -258,6 +258,8 @@ struct Object : public Noncopyable<Object>
     bool CopyFrom(Object* source);
 
 private:
+    Array<FixedString> GetFlagLabels(StatModifierCache const& attribute, uint64_t& unlabeled) const;
+    bool SetFlagLabels(StatModifierCache const& attribute, Array<FixedString> const& value, uint64_t unlabeled);
     void SetString(int attributeIndex, FixedString const& value);
     void SetFloat(int attributeIndex, std::optional<float> value);
     void SetInt64Flags(int attributeIndex, int64_t value);

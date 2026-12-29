@@ -1,2 +1,3 @@
-powershell -ExecutionPolicy Bypass .\publish.ps1 Nightly
-pause
+@echo off
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0publish.ps1" Nightly %*
+exit /b %errorlevel%

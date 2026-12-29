@@ -2,11 +2,11 @@
 
 [Back to the fork](README.md) · [Identify a release](VERSIONS.md) · [Troubleshooting](TROUBLESHOOTING.md)
 
-If you just want to play, use the two DLLs from the [same release](https://github.com/ArialSenki/bg3se/releases/tag/34-fork.4). These notes are for building the Windows x64 projects locally.
+If you just want to play, use both DLLs from the [published RC6 release](https://github.com/ArialSenki/bg3se/releases/tag/34-fork.5-rc6). These notes cover the local Windows x64 build of `34-fork.5-rc7`.
 
 ## Before you build
 
-- Start in the repository root in an **x64 Native Tools Command Prompt**. Use a short path without spaces. The extender runs some of its build tools from paths that are passed without quotes.
+- Start in the repository root in an **x64 Native Tools Command Prompt**. Use a path without spaces for the manual commands below because they expand `%SE_FLAGS%` without quotes.
 - Install the C++ build tools, Windows SDK and Python 3. Check that `MSBuild.exe` and `python` are available in that prompt. The project files specify `v145`. On Visual Studio 2022 I pass `/p:PlatformToolset=v143` for this build, so the project files stay unchanged.
 - Use a separate working copy. Leave `BG3_BIN_DIR` unset. The projects can copy their output to that folder after a build. The commands below disable the copy step.
 - Prepare the [external dependencies](External/README.md) first. My local build used a prepared `External` directory. The commands below start at that point.
@@ -39,6 +39,22 @@ The last project generates the enumeration, event and property data, runs `proto
 
 ## Check the result
 
-Open **Properties → Details** on each DLL. This test branch sets **Product version** to `34-fork.5-rc6` on both files. The separate numeric **File version** uses a different scheme. The [published files](VERSIONS.md) retain their original version resources and checksums. Rebuilding locally can give you a different hash.
+Open **Properties → Details** on each DLL. This local build sets **Product version** to `34-fork.5-rc7` on both files. The separate numeric **File version** uses a different scheme. The [published files](VERSIONS.md) retain their original version resources and checksums. Rebuilding locally can give you a different hash.
 
-I built both x64 projects with the v143 override and checked their version resources without installing them in the game. That check covers the local build. Testing the result with DX11 and Vulkan is a separate step.
+## Build local ZIPs
+
+Use a clean Git checkout with the dependencies already prepared. [publish.ps1](publish.ps1) rebuilds the projects in the order above, disables the copy to `BG3_BIN_DIR` and creates local files only. From the tools prompt for Visual Studio 2022, run the following command in an environment that allows local PowerShell scripts. Use `pwsh.exe` if you run PowerShell 7. Omit `-PlatformToolset v143` to use the project default.
+
+```bat
+powershell.exe -NoProfile -File .\publish.ps1 -Channel Release -PlatformToolset v143
+```
+
+Look in `publish\<timestamp>` for the manual ZIP (`bin/`), the MO2 ZIP (`Root/bin/`) and a separate `PDB` folder. Each ZIP contains the two DLLs, SHA-256 checksums, installation instructions, source identifiers, licenses, notices and changelog. Keep local settings separate.
+
+[package-release.py](package-release.py) checks x64 DLL headers, product versions, exports, Lua scripts and binary mappings before writing the two archives. It reads `x64\Release\BG3Updater.dll` and `x64\Game Release\BG3ScriptExtender.dll` by default. A direct compiler build can place **both** DLLs in `x64\Release`. Only for that layout, package an already built pair with the following command and choose a new output directory.
+
+```bat
+python -I -B package-release.py --extender-dir x64\Release --output publish\direct
+```
+
+These checks do not exercise the game, DX11, Vulkan or deployment through a mod manager.

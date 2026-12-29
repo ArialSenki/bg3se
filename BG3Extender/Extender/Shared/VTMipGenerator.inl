@@ -43,9 +43,12 @@ public:
     Array<GTSParameterBlockHeader> ParameterBlocks;
     Array<GTSParameterBlockDesc> ParameterBlockBlobs;
 
-    GTSMipGenerator(GTSStitchedFile& tileSet)
+    bool Complete{ true };
+
+    GTSMipGenerator(GTSStitchedFile& tileSet, GTSCache& cache)
         : PageFile(tileSet.Header.PageSize),
-        tileSet_(tileSet)
+        tileSet_(tileSet),
+        cache_(cache)
     {}
 
     void Generate()
@@ -62,9 +65,17 @@ public:
 
 private:
     GTSStitchedFile& tileSet_;
+    GTSCache& cache_;
     // RGBA contents (excluding borders) of decoded and generated tiles on each level
     Array<HashMap<uint32_t, Array<uint8_t>>> levelCache_;
-    Array<GameUniquePtr<GTPFileReader>> pageFiles_;
+    struct PageFileSource
+    {
+        GameUniquePtr<GTPFileReader> Reader;
+        // The reader owns the mapping. Only the fingerprints outlive it.
+        void const* Data{ nullptr };
+        uint32_t SourceIndex{ 0 };
+    };
+    Array<PageFileSource> pageFiles_;
 
     void GenerateLevel(uint32_t level)
     {
@@ -208,7 +219,7 @@ private:
 
         VT_EXPECT(index < tileSet_.FlatTileInfos.size());
         auto const& tileInfo = tileSet_.FlatTileInfos[index];
-        auto pageFile = GetPageFile(tileInfo.PageFileIndex);
+        auto pageFile = GetPageFile(tileInfo.PageFileIndex, tileInfo.PageIndex);
         if (pageFile == nullptr) {
             return nullptr;
         }
@@ -222,21 +233,33 @@ private:
         return cache.set(key, std::move(pixels))->data();
     }
 
-    GTPFileReader* GetPageFile(uint32_t index)
+    GTPFileReader* GetPageFile(uint32_t index, uint32_t page)
     {
         VT_EXPECT(index < pageFiles_.size());
         auto& pageFile = pageFiles_[index];
-        if (!pageFile) {
+        if (!pageFile.Reader) {
             auto path = ToUTF8(tileSet_.PageFiles[index].FileNameBuf);
-            pageFile = MakeUnique<GTPFileReader>(tileSet_.PageFileOwners[index], GetStaticSymbols().MakeFileReader(path, PathRootType::Data));
-            if (pageFile->IsLoaded()) {
-                pageFile->ReadHeader();
+            auto reader = GetStaticSymbols().MakeFileReader(path, PathRootType::Data);
+            pageFile.Data = reader.Buf();
+            auto size = reader.Size();
+            pageFile.Reader = MakeUnique<GTPFileReader>(tileSet_.PageFileOwners[index], std::move(reader));
+            if (pageFile.Data) {
+                pageFile.Reader->ReadHeader();
+                pageFile.SourceIndex = cache_.Sources.size();
+                auto& source = cache_.Sources.push_back(GTSCache::Source{ path, size });
+                source.TrackPage(pageFile.Data, 0); // Includes the GTP header
             } else {
+                Complete = false;
                 WARN("Unable to open page file '%s'; its tiles will be skipped during mip generation", path.c_str());
             }
         }
 
-        return pageFile->IsLoaded() ? pageFile.get() : nullptr;
+        if (!pageFile.Data) {
+            return nullptr;
+        }
+
+        cache_.Sources[pageFile.SourceIndex].TrackPage(pageFile.Data, page);
+        return pageFile.Reader.get();
     }
 
     // Finds or adds an LZ4 compressed BC parameter block for the specified layer data type
@@ -275,19 +298,19 @@ private:
     }
 };
 
-void GTSStitchedFile::BuildMips()
+bool GTSStitchedFile::BuildMips(GTSCache& cache)
 {
-    GTSMipGenerator generator(*this);
+    GTSMipGenerator generator(*this, cache);
     try {
         generator.Generate();
     } catch (std::runtime_error& e) {
         ERR("(#%d) Failed to generate missing mip levels: %s", Index, e.what());
-        return;
+        return false;
     }
 
     // All mip levels are available in the source tile sets
     if (generator.Tiles.empty()) {
-        return;
+        return generator.Complete;
     }
 
     STDString baseName = OutputPath.substr(0, OutputPath.find_last_of('.'));
@@ -297,8 +320,16 @@ void GTSStitchedFile::BuildMips()
     std::ofstream f;
     if (!OpenOutputFile(baseName, ".gtp", pageFilePath, f) || !generator.PageFile.Write(f)) {
         ERR("(#%d) Unable to write mip page file '%s'!", Index, pageFilePath.c_str());
-        return;
+        return false;
     }
+
+    auto size = f.tellp();
+    f.close();
+    if (!f || size <= std::streampos(0)) {
+        ERR("(#%d) Unable to finish writing mip page file '%s'!", Index, pageFilePath.c_str());
+        return false;
+    }
+    cache.Outputs.push_back(GTSCache::Output{ pageFilePath, (uint64_t)size });
 
     // Page file is written next to the GTS, so its path is relative to the GTS directory
     GTSPageFileInfo pageFile;
@@ -330,6 +361,7 @@ void GTSStitchedFile::BuildMips()
     }
 
     DEBUG("(#%d) Generated %d tiles for missing mip levels: %s", Index, generator.Tiles.size(), pageFilePath.c_str());
+    return generator.Complete;
 }
 
 END_NS()

@@ -185,7 +185,7 @@ void UserVariable::FromNetMessage(net::UserVar const& var)
 size_t UserVariable::Budget() const
 {
     // Two varint UUID halves, type, field tags and length prefixes.
-    size_t budget = 48;
+    size_t budget = EstimatedOverhead;
     switch (Type) {
     case UserVariableType::Null: budget += 0; break;
     case UserVariableType::Boolean: budget += 1; break;
@@ -284,6 +284,9 @@ void UserVariableSyncWriter::Flush(bool force)
     }
 
     SendSyncs();
+    if (contextType_ == ContextType::Server) {
+        FlushPendingPeers();
+    }
 }
 
 
@@ -297,21 +300,26 @@ void UserVariableSyncWriter::Clear()
 
 void UserVariableSyncWriter::Sync(Guid const& entity, FixedString const& key, UserVariablePrototype const& proto, UserVariable& value)
 {
+    auto previous = vars_->Get(entity, key);
+    auto alreadyQueued = previous && previous->Dirty && !previous->SyncRejected;
+    value.SyncRejected = false;
     if (!proto.NeedsSyncFor(contextType_)) {
         value.Dirty = false;
         return;
     }
 
-    if (proto.Has(UserVariableFlags::SyncOnWrite) && AppendToSyncMessage(entity, key, value)) {
-        SendSyncs();
-        value.Dirty = false;
-        return;
+    if (proto.Has(UserVariableFlags::SyncOnWrite)) {
+        auto result = AppendToSyncMessage(entity, key, value);
+        if (result != AppendResult::Retry) {
+            SendSyncs();
+            value.Dirty = value.SyncRejected = result == AppendResult::TooLarge;
+            return;
+        }
     }
 
     // A failed immediate write must be retried too. Queues hold keys, so one
     // request suffices even if a mod writes every tick before the handshake.
-    auto previous = vars_->Get(entity, key);
-    if (!previous || !previous->Dirty) {
+    if (!alreadyQueued) {
         if (proto.Has(UserVariableFlags::SyncOnTick)) {
             nextTickSyncs_.push_back(SyncRequest{ .Entity = entity, .Variable = key });
         } else {
@@ -329,41 +337,90 @@ void UserVariableSyncWriter::DeferredSync(Guid const& entity, FixedString const&
     });
 }
 
-bool UserVariableSyncWriter::AppendToSyncMessage(Guid const& entity, FixedString const& key, UserVariable const& value)
+UserVariableSyncWriter::AppendResult UserVariableSyncWriter::AppendToSyncMessage(Guid const& entity,
+    FixedString const& key, UserVariable const& value, std::optional<PeerId> peer)
 {
     auto budget = value.Budget() + key.GetLength();
     if (syncMsg_ && syncMsgBudget_ + budget > SyncMessageBudget) {
-        SendSyncs();
+        SendSyncs(peer);
     }
-    if (!MakeSyncMessage()) return false;
 
-    auto var = syncMsg_->GetMessage().mutable_user_vars()->add_vars();
-    switch (varClass_) {
-    case UserVarClass::EntityVar: var->set_type(net::UserVarType::ENTITY_VAR); break;
-    case UserVarClass::ModuleVar: var->set_type(net::UserVarType::MODULE_VAR); break;
+    auto append = [&](net::MessageWrapper& msg) {
+        auto var = msg.mutable_user_vars()->add_vars();
+        var->set_type(varClass_ == UserVarClass::EntityVar ? net::UserVarType::ENTITY_VAR : net::UserVarType::MODULE_VAR);
+        var->set_uuid1(entity.Val[0]);
+        var->set_uuid2(entity.Val[1]);
+        var->set_key(key.GetString());
+        value.ToNetMessage(*var);
+    };
+
+    // Large entries travel alone. Check the entire protobuf envelope before
+    // leasing a message, so a rejection neither sends an empty packet nor
+    // strands a lease. Avoid copying a payload that cannot possibly fit.
+    constexpr auto maxSize = net::ExtenderMessage::MaxTotalMessageLength;
+    if (budget > maxSize) {
+        net::MessageWrapper single;
+        if (budget - UserVariable::EstimatedOverhead <= maxSize) {
+            append(single);
+        }
+        if (!single.has_user_vars() || single.ByteSizeLong() > maxSize) {
+            ERR("Cannot sync variable '%s' on %s: message exceeds %u bytes",
+                key.GetString(), entity.ToString().c_str(), maxSize);
+            return AppendResult::TooLarge;
+        }
+        if (!MakeSyncMessage()) return AppendResult::Retry;
+        syncMsg_->GetMessage().Swap(&single);
+    } else {
+        if (!MakeSyncMessage()) return AppendResult::Retry;
+        append(syncMsg_->GetMessage());
     }
-    
-    var->set_uuid1(entity.Val[0]);
-    var->set_uuid2(entity.Val[1]);
-    var->set_key(key.GetString());
-    value.ToNetMessage(*var);
+
     syncMsgBudget_ += budget;
-    return true;
+    return AppendResult::Queued;
 }
 
 void UserVariableSyncWriter::FlushSyncQueue(Array<SyncRequest>& queue)
 {
     for (auto const& req : queue) {
         auto value = vars_->Get(req.Entity, req.Variable);
-        if (value && value->Dirty) {
+        if (value && value->Dirty && !value->SyncRejected) {
             USER_VAR_DBG("Flush sync var %s/%s", req.Entity.ToString().c_str(), req.Variable.GetString());
             // No free message; variables already sent are no longer dirty, so the rest go out next time
-            if (!AppendToSyncMessage(req.Entity, req.Variable, *value)) return;
-            value->Dirty = false;
+            auto result = AppendToSyncMessage(req.Entity, req.Variable, *value);
+            if (result == AppendResult::Retry) return;
+            value->Dirty = value->SyncRejected = result == AppendResult::TooLarge;
         }
     }
 
     queue.clear();
+}
+
+void UserVariableSyncWriter::FlushPendingPeers()
+{
+    auto& network = gExtender->GetServer().GetNetworkManager();
+    auto server = network.GetServer();
+    if (!server) return;
+
+    for (auto peer : server->ConnectedPeerIds) {
+        auto pending = network.GetPendingUserVars(peer);
+        if (!pending || !network.CanSendExtenderMessages(peer)) continue;
+
+        auto& keys = varClass_ == UserVarClass::EntityVar ? pending->EntityVars : pending->ModuleVars;
+        for (auto it = keys.begin(); it != keys.end();) {
+            auto value = vars_->Get(it->Entity, it->Variable);
+            auto proto = vars_->GetPrototype(it->Entity, it->Variable);
+            // Dirty values are either awaiting a normal broadcast or rejected.
+            if (value && !value->Dirty && proto && proto->NeedsSyncFor(ContextType::Server)) {
+                auto result = AppendToSyncMessage(it->Entity, it->Variable, *value, peer);
+                if (result == AppendResult::Retry) return;
+                if (result == AppendResult::TooLarge) {
+                    value->Dirty = value->SyncRejected = true;
+                }
+            }
+            it = keys.erase(it);
+        }
+        SendSyncs(peer);
+    }
 }
 
 bool UserVariableSyncWriter::MakeSyncMessage()
@@ -386,12 +443,17 @@ bool UserVariableSyncWriter::MakeSyncMessage()
     return syncMsg_ != nullptr;
 }
 
-void UserVariableSyncWriter::SendSyncs()
+void UserVariableSyncWriter::SendSyncs(std::optional<PeerId> peer)
 {
     if (syncMsg_ && syncMsg_->GetMessage().user_vars().vars_size() > 0) {
         if (contextType_ == ContextType::Server) {
             USER_VAR_DBG("Syncing user vars to client(s)");
-            gExtender->GetServer().GetNetworkManager().BroadcastToConnectedPeers(syncMsg_, ReservedUserId, false);
+            auto& network = gExtender->GetServer().GetNetworkManager();
+            if (peer) {
+                network.Send(syncMsg_, UserId(*peer, 0));
+            } else {
+                network.BroadcastToConnectedPeers(syncMsg_, ReservedUserId, false);
+            }
         } else {
             USER_VAR_DBG("Syncing user vars to server");
             gExtender->GetClient().GetNetworkManager().Send(syncMsg_);
@@ -1284,6 +1346,7 @@ void CachedUserVariableManager::MoveToGlobal(lua_State* L, EntityHandle entity, 
     if (deferIfMissing) var.Dirty = false;
     auto userVar = var.ToUserVariable(L);
     if (!userVar) {
+        if (deferIfMissing) Invalidate(entity, key);
         ERR("User variable '%s' of entity %s can't be saved; keeping its last valid value", key.GetString(), uuid.ToString().c_str());
         return;
     }
@@ -1352,6 +1415,7 @@ void CachedUserVariableManager::Flush()
                     userVar->Dirty = true;
                     global_.Set(entityGuid, req.Variable, req.Proto, std::move(*userVar));
                 } else {
+                    Invalidate(req.Entity, req.Variable);
                     ERR("User variable '%s' of entity %s can't be saved; keeping its last valid value", req.Variable.GetString(), entityGuid.ToString().c_str());
                 }
             }
@@ -1517,6 +1581,7 @@ void CachedModVariableManager::MoveToGlobal(lua_State* L, uint32_t modIndex, Fix
     auto modUuid = ModIndexToGuid(modIndex);
     auto userVar = var.ToUserVariable(L);
     if (!userVar) {
+        if (!proto.Has(UserVariableFlags::DontCache)) Invalidate(modIndex, key);
         ERR("Variable '%s' of mod %s can't be saved; keeping its last valid value", key.GetString(), modUuid.ToString().c_str());
         return;
     }
@@ -1574,6 +1639,7 @@ void CachedModVariableManager::Flush()
                     userVar->Dirty = true;
                     global_.Set(modUuid, req.Variable, req.Proto, std::move(*userVar));
                 } else {
+                    Invalidate(req.ModIndex, req.Variable);
                     ERR("Variable '%s' of mod %s can't be saved; keeping its last valid value", req.Variable.GetString(), modUuid.ToString().c_str());
                 }
             }

@@ -19,6 +19,31 @@ class NetworkManager : public net::BaseNetworkManager
 {
 public:
     void Reset();
+    void Update() override;
+    void OnResetExtensionState() override;
+
+    struct PendingUserVars
+    {
+        struct Key
+        {
+            Guid Entity;
+            FixedString Variable;
+            bool operator==(Key const&) const = default;
+        };
+
+        struct KeyHash
+        {
+            size_t operator()(Key const& key) const
+            {
+                return HashMix(Hash(key.Entity), Hash(key.Variable));
+            }
+        };
+
+        std::unordered_set<Key, KeyHash> EntityVars;
+        std::unordered_set<Key, KeyHash> ModuleVars;
+    };
+
+    PendingUserVars* GetPendingUserVars(PeerId peerId);
 
     bool LocalPeerOnly() const;
     bool IsLocalPeer(PeerId peerId) const;
@@ -45,8 +70,12 @@ private:
     std::unordered_map<PeerId, net::ProtoVersion> peerVersions_;
     // Clients without the extender that were already reported in the log
     std::unordered_set<PeerId> warnedPeers_;
+    // Keep only keys skipped while negotiating, never a copy of the value.
+    std::unordered_map<PeerId, PendingUserVars> pendingUserVars_;
+    std::unordered_set<PeerId> unsupportedPeers_;
 
     void WarnUnsupportedPeer(PeerId peerId);
+    void TrackUserVars(PeerId peerId, net::MsgUserVars const& vars, bool sent);
 };
 
 END_NS()

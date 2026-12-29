@@ -109,27 +109,29 @@ std::optional<TranslatedString> Object::GetTranslatedString(StatModifierCache co
 
 std::optional<Array<FixedString>> Object::GetFlags(StatModifierCache const& attribute) const
 {
-    auto index = IndexedProperties[attribute.Index];
-    if (attribute.Type == RPGEnumerationType::Flags) {
-        auto flags = GetStaticSymbols().GetStats()->GetInt64(index);
-        Array<FixedString> flagSet;
-
-        if (flags) {
-            flagSet.reserve(std::popcount((uint64_t)*flags));
-            for (uint32_t i = 1; i < attribute.Enum->Labels.size(); i++) {
-                if (*flags & (1ull << (i - 1))) {
-                    auto label = attribute.Enum->Labels[i];
-                    if (label) {
-                        flagSet.push_back(label);
-                    }
-                }
-            }
-        }
-
-        return flagSet;
+    if (attribute.Type != RPGEnumerationType::Flags) {
+        return {};
     }
 
-    return {};
+    uint64_t unlabeled;
+    return GetFlagLabels(attribute, unlabeled);
+}
+
+Array<FixedString> Object::GetFlagLabels(StatModifierCache const& attribute, uint64_t& unlabeled) const
+{
+    unlabeled = (uint64_t)GetInt64(attribute).value_or(0);
+    Array<FixedString> flagSet;
+    flagSet.reserve(std::popcount(unlabeled));
+    auto const& labels = attribute.Enum->Labels;
+    for (uint32_t i = 1; unlabeled && i < labels.size(); i++) {
+        auto bit = 1ull << (i - 1);
+        if ((unlabeled & bit) && labels[i]) {
+            flagSet.push_back(labels[i]);
+            unlabeled &= ~bit;
+        }
+    }
+
+    return flagSet;
 }
 
 std::optional<Array<FunctorGroup> const*> Object::GetFunctors(StatModifierCache const& attribute) const
@@ -395,12 +397,17 @@ bool Object::SetTranslatedString(StatModifierCache const& attribute, std::option
 
 bool Object::SetFlags(StatModifierCache const& attribute, Array<FixedString> const& value)
 {
+    return SetFlagLabels(attribute, value, 0);
+}
+
+bool Object::SetFlagLabels(StatModifierCache const& attribute, Array<FixedString> const& value, uint64_t unlabeled)
+{
     if (attribute.Type != RPGEnumerationType::Flags) {
         OsiError("Couldn't set " << Name << "." << attribute.Name << " to flag array: Inappropriate type: " << attribute.TypeName);
         return false;
     }
 
-    int64_t flags{ 0 };
+    auto flags = unlabeled;
     for (auto const& flag : value) {
         auto flagValue = attribute.Enum->LabelToIndex.try_get(flag);
         if (!flagValue) {
@@ -409,11 +416,11 @@ bool Object::SetFlags(StatModifierCache const& attribute, Array<FixedString> con
         }
 
         if (*flagValue) {
-            flags |= (1ll << (*flagValue - 1));
+            flags |= (1ull << (*flagValue - 1));
         }
     }
 
-    SetInt64Flags(attribute.Index, flags);
+    SetInt64Flags(attribute.Index, (int64_t)flags);
     return true;
 }
 

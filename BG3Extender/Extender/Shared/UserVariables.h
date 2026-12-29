@@ -30,9 +30,12 @@ struct UserVariable
     void ToNetMessage(net::UserVar& var) const;
     void FromNetMessage(net::UserVar const& var);
     size_t Budget() const;
+    static constexpr size_t EstimatedOverhead = 48;
 
     UserVariableType Type{ UserVariableType::Null };
     bool Dirty{ false };
+    // A rejected value remains unsynchronized until explicitly changed or marked dirty.
+    bool SyncRejected{ false };
     std::variant<bool, int64_t, double, FixedString, STDString> Value;
 };
 
@@ -83,6 +86,7 @@ class UserVariableInterface
 {
 public:
     virtual UserVariable* Get(Guid const& entity, FixedString const& key) = 0;
+    virtual UserVariablePrototype const* GetPrototype(Guid const& entity, FixedString const& key) const = 0;
 };
 
 enum class UserVarClass
@@ -121,10 +125,13 @@ private:
     ContextType contextType_;
     UserVarClass varClass_;
 
-    bool AppendToSyncMessage(Guid const& entity, FixedString const& key, UserVariable const& value);
+    enum class AppendResult { Queued, Retry, TooLarge };
+    AppendResult AppendToSyncMessage(Guid const& entity, FixedString const& key, UserVariable const& value,
+        std::optional<PeerId> peer = {});
     void FlushSyncQueue(Array<SyncRequest>& queue);
+    void FlushPendingPeers();
     bool MakeSyncMessage();
-    void SendSyncs();
+    void SendSyncs(std::optional<PeerId> peer = {});
 };
 
 class UserVariableManager : public UserVariableInterface
@@ -160,6 +167,10 @@ public:
     EntityVariables* Set(Guid const& entity, FixedString const& key, UserVariablePrototype const& proto, UserVariable&& value);
     void MarkDirty(Guid const& entity, FixedString const& key, UserVariable& value);
     UserVariablePrototype const* GetPrototype(FixedString const& key) const;
+    UserVariablePrototype const* GetPrototype(Guid const&, FixedString const& key) const override
+    {
+        return GetPrototype(key);
+    }
     void RegisterPrototype(FixedString const& key, UserVariablePrototype const& proto);
 
     void BindCache(lua::CachedUserVariableManager* cache);
@@ -225,7 +236,7 @@ public:
     HashMap<Guid, ModVariableMap>& GetAll();
     ModVariableMap* GetMod(Guid const& modUuid);
     ModVariableMap* GetOrCreateMod(Guid const& modUuid);
-    UserVariablePrototype const* GetPrototype(Guid const& modUuid, FixedString const& key) const;
+    UserVariablePrototype const* GetPrototype(Guid const& modUuid, FixedString const& key) const override;
     void RegisterPrototype(Guid const& modUuid, FixedString const& key, UserVariablePrototype const& proto);
     ModVariableMap* Set(Guid const& modUuid, FixedString const& key, UserVariablePrototype const& proto, UserVariable&& value);
     void Set(ModVariableMap& mod, FixedString const& key, UserVariablePrototype const& proto, UserVariable&& value);
