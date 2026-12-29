@@ -384,6 +384,14 @@ void UserVariableSyncWriter::FlushSyncQueue(Array<SyncRequest>& queue)
     for (auto const& req : queue) {
         auto value = vars_->Get(req.Entity, req.Variable);
         if (value && value->Dirty && !value->SyncRejected) {
+            // A prototype may have changed since this key was queued.
+            // Retire only the sync request so a later write can queue it again.
+            auto proto = vars_->GetPrototype(req.Entity, req.Variable);
+            if (!proto || !proto->NeedsSyncFor(contextType_)) {
+                value->Dirty = false;
+                continue;
+            }
+
             USER_VAR_DBG("Flush sync var %s/%s", req.Entity.ToString().c_str(), req.Variable.GetString());
             // No free message; variables already sent are no longer dirty, so the rest go out next time
             auto result = AppendToSyncMessage(req.Entity, req.Variable, *value);

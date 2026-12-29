@@ -28,6 +28,15 @@ Windows x64 release candidate under review. Install both DLLs together, keep you
 - Validate virtual texture inputs and the page data consumed by mip generation. Rebuild when inputs change at the same path or outputs disappear or change size. Retry incomplete merges, failed writes and failed mip generation on the next load.
 - Refresh cached GUIDs when sources or merged outputs change. Preserve live resource slots and mappings owned by other paths. Output validation by size does not detect an unrelated same-size replacement.
 
+### Additional fixes from the final review
+
+- Ignore context-only DX11 device requests for overlay binding. Validate device, factory and swapchain outputs before accessing them, including in debug logs.
+- Bound MiniCompactSet growth at 255 elements. Reject a 256th item from Lua by index or through table assignment without replacing the existing values. The native container also checks its limit.
+- Remember a replacement Vulkan device created before the current one is destroyed. Keep the active device selected until teardown, including across a loader handoff.
+- Reuse virtual texture registrations while a source remains missing or a merge is incomplete. Renew the mapping on recovery without closing an active game slot.
+- When reading a save, skip a persistent timer whose remaining time is NaN so other valid timers can still run. Record a warning for the skipped entry.
+- Recheck the current synchronization direction when flushing a queued variable. If a mod withdrew that direction, retire the pending send and keep the local value. A later write can synchronize again.
+
 ### Build and distribution
 
 - Propagate failures from dependency setup, pre-build generators and release scripts. Validate the x64 DLL pair and stage separate manual and MO2 Revamped archives. Update build instructions, release templates and installation guidance.

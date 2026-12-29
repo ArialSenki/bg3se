@@ -149,7 +149,7 @@ class GraphicsStartup
         if (result != VK_SUCCESS || !out || !*out
             || !GraphicsExtensionEnabled(info, VK_KHR_SWAPCHAIN_EXTENSION_NAME)) return;
         std::lock_guard lock(mutex_);
-        if (state_.candidates.selected) return;
+        // Remember a successor created before teardown without replacing the active device.
         auto owner = FindVulkanOwner(state_.candidates, physical, getInstance_);
         if (!owner) return;
         auto get = reinterpret_cast<PFN_vkGetDeviceProcAddr>(getInstance_(owner, "vkGetDeviceProcAddr"));

@@ -240,6 +240,21 @@ int main(){
         test(data.rows.size()==2 && data.rows[0].handle==b && data.rows[1].handle==c,
             "save stores the live handles across a hole");
 
+        auto damaged = data;
+        auto nan = std::numeric_limits<float>::quiet_NaN();
+        damaged.rows.insert(damaged.rows.begin(),
+            ObjectVisitor::Row{.remaining=nan, .cb="bad", .args="{}", .handle=b});
+        damaged.rows.push_back({.remaining=nan, .paused=true, .cb="bad legacy", .args="{}"});
+        Fixture recovered;
+        auto& validTimers = manager(recovered);
+        restore(validTimers, damaged);
+        test(save(validTimers).rows==data.rows && validTimers.IsPaused(b),
+            "NaN rows neither claim valid handles nor survive migration");
+        validTimers.Update(10);
+        validTimers.Update(13);
+        test(recovered.s.fired==std::vector<uint64_t>{c} && validTimers.IsPaused(b),
+            "NaN remaining time cannot block a valid deadline");
+
         Fixture pending;
         auto& pre = manager(pending);
         restore(pre, data);

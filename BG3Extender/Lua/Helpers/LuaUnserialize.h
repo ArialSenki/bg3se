@@ -27,6 +27,11 @@ PropertyOperationResult UnserializeArrayFromTableGeneric(lua_State* L, int index
         // this also keeps the old contents if a value can't be converted
         Array<TK> values;
         for (auto idx : iterate(L, index)) {
+            if constexpr (std::is_same_v<T, MiniCompactSet<TK>>) {
+                if (values.size() >= T::MaxSize) {
+                    luaL_error(L, "MiniCompactSet cannot contain more than %d elements", int(T::MaxSize));
+                }
+            }
             TK value;
             Unserialize(L, idx, &value);
             values.push_back(std::move(value));

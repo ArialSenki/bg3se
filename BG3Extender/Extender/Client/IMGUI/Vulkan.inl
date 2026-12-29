@@ -522,7 +522,7 @@ private:
     void BindDevice(VkPhysicalDevice physicalDevice, VkDevice device, GraphicsStartupQueues const& requests)
     {
         std::lock_guard _(globalResourceLock_);
-        if (candidates_.selected && candidates_.selected != device) return;
+        // Remember a successor created before teardown without replacing the active device.
         auto known = candidates_.Find(device);
         auto owner = known ? static_cast<VkInstance>(known->instance)
             : FindVulkanOwner(candidates_, physicalDevice, vkGetInstanceProcAddr);

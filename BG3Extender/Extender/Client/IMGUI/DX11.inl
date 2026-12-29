@@ -271,6 +271,11 @@ private:
         UINT FeatureLevels, UINT SDKVersion, ID3D11Device** ppDevice,
         D3D_FEATURE_LEVEL* pFeatureLevel, ID3D11DeviceContext** ppImmediateContext, HRESULT result)
     {
+        // D3D11 permits a context-only request. Validate outputs before even
+        // logging them, since a failed call need not initialize the outputs.
+        if (FAILED(result) || !ppDevice || !*ppDevice
+            || !ppImmediateContext || !*ppImmediateContext || !pFeatureLevels) return;
+
         IMGUI_DEBUG("D3D11CreateDevice -> %p, %d", *ppDevice, result);
         IMGUI_DEBUG("DriverType %x, Software %p, Flags %x, FeatureLevels %d, SDKVersion %x, ppImmediateContext %p", DriverType, Software, Flags, FeatureLevels, SDKVersion, ppImmediateContext);
 
@@ -278,9 +283,7 @@ private:
             IMGUI_DEBUG("FeatureLevel=%x", pFeatureLevels[i]);
         }
 
-        if (!SUCCEEDED(result)) return;
-
-        if (device_ == nullptr && ppImmediateContext != nullptr 
+        if (device_ == nullptr
             // Filter out extra device created by nvidia overlay
             && FeatureLevels == 1
             && (*pFeatureLevels == D3D_FEATURE_LEVEL_11_1 || *pFeatureLevels == D3D_FEATURE_LEVEL_11_0)) {
@@ -293,10 +296,11 @@ private:
 
     void WINAPI CreateDXGIFactory1Hooked(REFIID riid, void** ppFactory, HRESULT result)
     {
+        if (FAILED(result) || !ppFactory || !*ppFactory) return;
+
         IMGUI_DEBUG("CreateDXGIFactory1 -> %p, %d", *ppFactory, result);
         IMGUI_DEBUG("RIID: %08x %04x %04x %016llx", riid.Data1, riid.Data2, riid.Data3, *(uint64_t*)&riid.Data4[0]);
 
-        if (!SUCCEEDED(result)) return;
         if (riid != IID_IDXGIFactory1) return;
 
         if (DXGICreateSwapChainForHwndHook_.IsWrapped()) return;
@@ -325,10 +329,7 @@ private:
         IDXGISwapChain1** ppSwapChain,
         HRESULT result)
     {
-        IMGUI_DEBUG("DXGICreateSwapChainForHwnd -> %p, %d",
-            ppSwapChain != nullptr ? *ppSwapChain : nullptr, result);
-
-        if (!SUCCEEDED(result)
+        if (FAILED(result)
             || ppSwapChain == nullptr
             || *ppSwapChain == nullptr
             || pDevice == nullptr
@@ -336,6 +337,7 @@ private:
             return;
         }
 
+        IMGUI_DEBUG("DXGICreateSwapChainForHwnd -> %p, %d", *ppSwapChain, result);
         IMGUI_DEBUG(
             "Device %p, HWND %p, %d x %d, fmt %d, usage %d, flags %x",
             pDevice, (void*)hWnd, pDesc->Width, pDesc->Height,

@@ -218,10 +218,11 @@ void VirtualTextureHelpers::RebuildIfNecessary()
         }
 
         cache_ = {};
-        gtsToGuid_.remove(file);
         auto reader = GetStaticSymbols().MakeFileReader(path, PathRootType::Data);
         if (reader.Buf() && reader.Size() <= UINT32_MAX) {
             cache_.TrackGTS(path, reader.Buf(), reader.Size());
+            // Keep the existing registration while this source is unavailable.
+            gtsToGuid_.remove(file);
         }
         return;
     }
@@ -242,10 +243,16 @@ void VirtualTextureHelpers::RebuildIfNecessary()
         for (auto const& input : sourceGts) {
             if (input.Value().MappedPath) {
                 auto output = FixedString(*input.Value().MappedPath);
-                // A rewritten file can have the same name as a previous group.
-                // Leave the engine's active registrations and slots alone.
-                gtsToGuid_.remove(output);
                 mergedPaths_.set(FixedString(input.Key()), output);
+            }
+        }
+
+        // Partial builds are retried on each load. Reuse their registrations
+        // until a complete rebuild can replace the local GUIDs in one step.
+        // Never retire registrations or active slots owned by the engine.
+        if (cache_.Complete && mergedPaths_.size() == gtsFiles.size()) {
+            for (auto const& mapping : mergedPaths_) {
+                gtsToGuid_.remove(mapping.Value());
             }
         }
     }

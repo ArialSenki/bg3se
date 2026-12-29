@@ -345,6 +345,12 @@ void TimerManager::SavegameVisit(ObjectVisitor* visitor)
                 timer.SavegameVisit(visitor);
                 visitor->ExitNode(GFS.strTimer);
 
+                // A NaN deadline at the top of the heap blocks every later timer.
+                if (std::isnan(timer.FrozenTime)) {
+                    WARN("Skipping persistent timer with NaN remaining time");
+                    continue;
+                }
+
                 auto handle = timer.Handle;
                 if (handle >> 53 || (handle & (PersistentFlag | RealtimeFlag)) != (PersistentFlag | handleFlags_)
                     || persistentTimers_.contains(handle)) {

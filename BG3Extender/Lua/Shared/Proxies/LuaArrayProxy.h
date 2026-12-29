@@ -85,6 +85,11 @@ public:
             } else if (arrayIndex == size + 1) {
                 // arr[#arr + 1] = nil does nothing, like in a Lua table
                 if (lua_type(L, luaIndex) != LUA_TNIL) {
+                    if constexpr (std::is_same_v<TContainer, MiniCompactSet<T>>) {
+                        if (size >= TContainer::MaxSize) {
+                            luaL_error(L, "MiniCompactSet cannot contain more than %d elements", int(TContainer::MaxSize));
+                        }
+                    }
                     obj->push_back(get<T>(L, luaIndex));
                 }
                 return true;
